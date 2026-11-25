@@ -1,0 +1,6 @@
+﻿@model CommerceFlow.Contracts.Commerce.OrderPageDto
+@{ViewData["Title"]="Your orders";}
+<section class="section"><h1>Your orders</h1>
+@if(Model.Items.Count==0){<div class="notice">You haven't placed an order yet. <a asp-controller="Catalog" asp-action="Index">Browse products</a></div>}
+@foreach(var order in Model.Items){<article class="cart-line"><h2><a asp-action="Order" asp-route-id="@order.Id">@order.OrderNumber</a></h2><p>@order.Status · @order.Total.ToString("N2") INR · @order.CreatedAtUtc.ToString("u")</p></article>}
+<nav class="pagination" aria-label="Order pages">@if(Model.Page>1){<a asp-action="Orders" asp-route-page="@(Model.Page-1)">Previous</a>}<span>Page @Model.Page</span>@if((long)Model.Page*Model.PageSize<Model.TotalCount){<a asp-action="Orders" asp-route-page="@(Model.Page+1)">Next</a>}</nav></section>

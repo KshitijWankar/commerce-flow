@@ -1,0 +1,27 @@
+﻿@model CommerceFlow.Web.Models.StoreModel
+@{ ViewData["Title"] = "Shop the collection"; }
+<section class="page-heading"><span class="eyebrow">THE COMMERCEFLOW COLLECTION</span><h1>Find your everyday.</h1><p>Good design starts with the things you use most.</p></section>
+<section class="section catalog">
+<form method="get" asp-controller="Catalog" asp-action="Index" class="filter-bar" data-loading>
+    <div><label for="search">Search products</label><input id="search" name="search" value="@Model.Search.Search" maxlength="100" placeholder="What are you looking for?" type="search" /></div>
+    <div><label for="category">Category</label><select id="category" name="categoryId"><option value="">All categories</option>@foreach(var category in Model.Categories){<option value="@category.Id" selected="@(Model.Search.CategoryId == category.Id)">@category.Name</option>}</select></div>
+    <div><label for="sort">Sort by</label><select id="sort" name="sort"><option value="name" selected="@(Model.Search.Sort == "name")">Name</option><option value="price-asc" selected="@(Model.Search.Sort == "price-asc")">Price: low to high</option><option value="price-desc" selected="@(Model.Search.Sort == "price-desc")">Price: high to low</option></select></div>
+    <button class="button" type="submit">Apply filters</button><a asp-action="Index">Reset</a>
+</form>
+<div asp-validation-summary="All" class="validation" role="alert"></div>
+@if(Model.Unavailable){<div class="notice" role="alert"><h2>The store is taking a moment</h2><p>Products are temporarily unavailable. Your search has been kept.</p><a asp-action="Index" asp-route-search="@Model.Search.Search" asp-route-categoryId="@Model.Search.CategoryId" asp-route-sort="@Model.Search.Sort" asp-route-page="@Model.Search.Page">Try again</a></div>}
+else if (ViewData.ModelState.IsValid) {
+<p class="result-count">@(Model.Products?.TotalCount ?? 0) products</p>
+@if(Model.Products is not null){<partial name="_ProductGrid" model="Model.Products" />}else{<div class="notice">No products are available.</div>}
+@if(Model.Products is { } page && page.TotalCount > page.PageSize){
+<nav class="pagination" aria-label="Product pages">
+@if(page.Page > 1){<a asp-action="Index" asp-route-page="@(page.Page-1)" asp-route-search="@Model.Search.Search" asp-route-categoryId="@Model.Search.CategoryId" asp-route-sort="@Model.Search.Sort">Previous</a>}
+<span aria-current="page">Page @(page.Page) of @((page.TotalCount + page.PageSize - 1) / page.PageSize)</span>
+@if((long)page.Page*page.PageSize < page.TotalCount){<a asp-action="Index" asp-route-page="@(page.Page+1)" asp-route-search="@Model.Search.Search" asp-route-categoryId="@Model.Search.CategoryId" asp-route-sort="@Model.Search.Sort">Next</a>}
+</nav>
+}
+}
+</section>
+
+
+

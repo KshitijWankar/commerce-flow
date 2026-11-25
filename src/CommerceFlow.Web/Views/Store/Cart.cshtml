@@ -1,0 +1,11 @@
+﻿@model CommerceFlow.Contracts.Commerce.CartDto
+@{ViewData["Title"]="Your cart";}
+<section class="section"><h1>Your cart</h1><partial name="_StoreNotice" />
+@if(Model.Items.Count==0){<div class="notice"><p>Your cart is empty.</p><a asp-controller="Catalog" asp-action="Index">Explore the collection</a></div>}
+@foreach(var item in Model.Items){
+<article class="cart-line"><h2>@item.Name</h2><p>@item.Sku · @item.UnitPrice.ToString("N2") INR each · @item.Available available</p>
+<form asp-action="Quantity" method="post"><input type="hidden" name="variantId" value="@item.VariantId"/><input type="hidden" name="Version" value="@Model.Version"/><label for="qty-@item.VariantId">Quantity</label><input id="qty-@item.VariantId" type="number" name="Quantity" value="@item.Quantity" min="1" max="1000"/><button type="submit" class="button">Update quantity</button></form>
+<form asp-action="Remove" method="post"><input type="hidden" name="variantId" value="@item.VariantId"/><input type="hidden" name="Version" value="@Model.Version"/><button type="submit" class="nav-button">Remove</button></form></article>
+}
+@if(Model.Items.Count>0){<h2>Subtotal @Model.Total.ToString("N2") INR</h2><p>Prices and stock are checked again at checkout. Merchandise subtotal only.</p><a class="button" asp-action="Checkout">Continue to checkout</a>}
+</section>

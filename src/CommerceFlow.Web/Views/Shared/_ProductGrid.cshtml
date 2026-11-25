@@ -1,0 +1,16 @@
+﻿@model CommerceFlow.Contracts.Catalog.CatalogPageDto
+@if (Model is null || Model.Items.Count == 0) { <div class="notice"><h3>No products found</h3><p>Try a different search or explore the full collection.</p><a asp-controller="Catalog" asp-action="Index">Reset filters</a></div> }
+else {
+<div class="product-grid">
+@foreach (var product in Model.Items) {
+<article class="product-card">
+    <a class="product-art" asp-controller="Catalog" asp-action="Details" asp-route-id="@product.Id" aria-label="View @product.Name"><img src="@ProductArtwork.Path(product.Slug,product.ImageKey)" alt="Illustration for @product.Name" width="640" height="480" loading="lazy"/><span class="illustration-label">PRODUCT ILLUSTRATION</span></a>
+    <div class="product-meta"><h3><a asp-controller="Catalog" asp-action="Details" asp-route-id="@product.Id">@product.Name</a></h3><span class="price">@product.FromPrice.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) INR</span></div>
+    <p class="muted">@(product.Available > 0 ? "Available" : "Currently out of stock")</p>
+</article>
+}
+</div>
+}
+
+
+

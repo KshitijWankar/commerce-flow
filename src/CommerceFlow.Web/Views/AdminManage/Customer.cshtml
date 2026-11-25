@@ -1,0 +1,7 @@
+﻿@model CommerceFlow.Contracts.Administration.CustomerDetailDto
+@{ViewData["Title"]="Customer account";}
+<h1>Customer account</h1><p>@Model.Email</p><p>Account @Model.Id · @(Model.Active?"Active":"Disabled")</p>
+@if(Model.Editable){
+<form asp-action="Customer" asp-route-id="@Model.Id" method="post" class="report-panel editor-form"><h2>Account availability</h2><p>Every change revokes existing sessions. Reactivation requires a new sign-in.</p><input type="hidden" name="Version" value="@Model.Version"/><label for="active">Account state</label><select id="active" name="Active"><option value="true" selected="@Model.Active">Active</option><option value="false" selected="@(!Model.Active)">Disabled</option></select><div class="form-field"><label for="state-reason">Reason</label><input id="state-reason" name="Reason" required maxlength="256"/></div><button class="button" type="submit">Save account state</button></form>}
+else{<div class="notice">Administrator accounts are protected from customer-management changes.</div>}
+<a asp-action="Activity" asp-route-id="@Model.Id">Account activity</a>

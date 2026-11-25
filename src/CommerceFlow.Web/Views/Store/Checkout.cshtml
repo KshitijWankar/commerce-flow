@@ -1,0 +1,14 @@
+﻿@model CommerceFlow.Contracts.Commerce.CheckoutRequest
+@{ViewData["Title"]="Checkout";}
+<section class="section account-panel"><h1>Shipping information</h1><p>Use a demonstration address. Review current prices in <a asp-action="Cart">your cart</a>.</p>
+<form asp-action="Checkout" method="post"><div asp-validation-summary="All" class="validation" role="alert"></div>
+<input asp-for="IdempotencyKey" type="hidden"/><input asp-for="CartVersion" type="hidden"/><input asp-for="Quote" type="hidden"/>
+<div class="form-field"><label asp-for="Shipping.Recipient">Full name</label><input asp-for="Shipping.Recipient"/><span asp-validation-for="Shipping.Recipient" class="validation"></span></div>
+<div class="form-field"><label asp-for="Shipping.Line1">Street address</label><input asp-for="Shipping.Line1"/><span asp-validation-for="Shipping.Line1" class="validation"></span></div>
+<div class="form-field"><label asp-for="Shipping.Line2">Apartment or building (optional)</label><input asp-for="Shipping.Line2"/><span asp-validation-for="Shipping.Line2" class="validation"></span></div>
+<div class="form-field"><label asp-for="Shipping.City">City</label><input asp-for="Shipping.City"/><span asp-validation-for="Shipping.City" class="validation"></span></div>
+<div class="form-field"><label asp-for="Shipping.Region">State or region</label><input asp-for="Shipping.Region"/><span asp-validation-for="Shipping.Region" class="validation"></span></div>
+<div class="form-field"><label asp-for="Shipping.PostalCode">Postal code</label><input asp-for="Shipping.PostalCode"/><span asp-validation-for="Shipping.PostalCode" class="validation"></span></div>
+<div class="form-field"><label asp-for="Shipping.CountryCode">Country code (two uppercase letters)</label><input asp-for="Shipping.CountryCode"/><span asp-validation-for="Shipping.CountryCode" class="validation"></span></div>
+<p>Placing an order reserves stock for ten minutes. Payments are simulated.</p><button class="button" type="submit">Place order</button></form></section>
+

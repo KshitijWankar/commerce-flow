@@ -1,0 +1,4 @@
+﻿@model CommerceFlow.Contracts.Administration.ManagedCategoryDto
+@{ViewData["Title"]="Category "+Model.Name;}
+<h1>@Model.Name</h1><p>Slug: @Model.Slug</p><form asp-action="Category" asp-route-id="@Model.Id" method="post" class="report-panel editor-form"><label for="category-name">Category name</label><input id="category-name" name="Name" value="@Model.Name" required maxlength="100"/><input type="hidden" name="Version" value="@Model.Version"/><button class="button" type="submit">Save category</button></form>
+<details class="report-panel"><summary>Delete unused category</summary><p>Only a category with no product references can be deleted.</p><form asp-action="DeleteCategory" asp-route-id="@Model.Id" method="post"><input type="hidden" name="Version" value="@Model.Version"/><button class="button danger" type="submit">Delete unused category</button></form></details><a asp-action="Activity" asp-route-id="@Model.Id">View activity</a>

@@ -1,0 +1,9 @@
+﻿@model CommerceFlow.Web.Models.RecoveryForm
+@{ViewData["Title"]="Recover your account";}
+<section class="section account-panel"><span class="eyebrow">COMMERCEFLOW ACCOUNT</span><h1>Recover your account</h1>
+
+<form asp-action="Forgot" method="post">
+<div asp-validation-summary="All" class="validation" role="alert"></div>
+<div class="form-field"><label asp-for="Email">Email address</label><input asp-for="Email" type="email" autocomplete="email" /><span asp-validation-for="Email" class="validation"></span></div>
+<p>Recovery responses do not reveal whether an account exists.</p><a asp-action="Reset">Enter a recovery token</a><button type="submit" class="button">Recover your account</button>
+</form></section>

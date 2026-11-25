@@ -1,0 +1,18 @@
+﻿@model CommerceFlow.Contracts.Commerce.OrderDto
+@{ViewData["Title"]="Order "+Model.OrderNumber;}
+<section class="section"><span class="eyebrow">YOUR ORDER</span><h1>@Model.OrderNumber</h1><partial name="_StoreNotice"/><h2>@Model.Status</h2><p>@Model.CreatedAtUtc.ToString("u") · @Model.Total.ToString("N2") @Model.Currency</p>
+@if(Model.Status=="Confirmed"){<div class="notice" role="status">Payment complete. Your order is confirmed.</div>}
+@if(Model.Status=="Failed"){<div class="notice" role="status">Payment was not completed. Reserved items have been released.</div>}
+@if(Model.Status=="Cancelled"){<div class="notice" role="status">Your order was cancelled. Reserved items have been released.</div>}
+@if(Model.Status=="Refunded"){<div class="notice" role="status">Your full simulated refund has been recorded.</div>}
+@foreach(var item in Model.Items){<p>@item.Name · @item.Quantity × @item.UnitPrice.ToString("N2") INR</p>}
+<p>Shipping to @Model.Shipping.Recipient, @Model.Shipping.Line1, @Model.Shipping.Line2, @Model.Shipping.City, @Model.Shipping.Region, @Model.Shipping.PostalCode, @Model.Shipping.CountryCode</p>
+@if(Model.Payment is not null){<p>Payment: @Model.Payment.State · @Model.Payment.Amount.ToString("N2") INR</p>}
+@if(Model.Refund is not null){<p>Refund: @Model.Refund.Amount.ToString("N2") INR · @Model.Refund.Reason</p>}
+@if(Model.Status=="PaymentPending"){
+<form asp-action="Payment" method="post"><h2>Simulated payment</h2><p>No real money moves. Never enter card details.</p><input type="hidden" name="id" value="@Model.Id"/><input type="hidden" name="IdempotencyKey" value="@Guid.NewGuid().ToString("N")"/><input type="hidden" name="settle" value="@(Model.Payment?.State=="Pending" ? "true" : "false")"/>
+<label for="outcome">Payment outcome</label><select name="Outcome" id="outcome"><option value="Success">Success</option><option value="Failure">Failure</option>@if(Model.Payment is null){<option value="Pending">Pending</option>}</select><button class="button" type="submit">Run simulation</button></form>}
+@if(Model.Status is "PaymentPending" or "Confirmed"){
+<form asp-action="Cancel" method="post"><h2>@(Model.Status=="Confirmed"?"Cancel and refund":"Cancel order")</h2><input type="hidden" name="id" value="@Model.Id"/><input type="hidden" name="IdempotencyKey" value="@Guid.NewGuid().ToString("N")"/><input type="hidden" name="refund" value="@(Model.Status=="Confirmed"?"true":"false")"/><label for="reason">Reason</label><input id="reason" name="Reason" required maxlength="256"/><button class="button" type="submit">@(Model.Status=="Confirmed"?"Refund full amount":"Cancel order")</button></form>}
+<h2>Status history</h2><ol>@foreach(var change in Model.History){<li><strong>@change.To</strong> · @change.OccurredAtUtc.ToString("u")<p>@change.Reason</p></li>}</ol><a asp-action="Orders">All orders</a></section>
+

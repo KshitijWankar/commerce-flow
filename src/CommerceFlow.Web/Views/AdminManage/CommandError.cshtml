@@ -1,0 +1,2 @@
+﻿@{ViewData["Title"]="Operation not completed";}
+<div class="notice" role="alert"><h1>Operation not completed</h1><div asp-validation-summary="All" class="validation"></div><p>Reload the record and review its current values before retrying.</p><a href="@(ViewData["Back"] ?? Url.Action("Index","Admin"))">Reload and review</a></div>

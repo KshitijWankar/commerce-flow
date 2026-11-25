@@ -1,0 +1,5 @@
+﻿@{ Layout="_Layout"; }
+<div class="admin-shell"><aside class="admin-sidebar"><span class="eyebrow">WORKSPACE</span><h2>Administration</h2><nav aria-label="Administration"><a asp-controller="Admin" asp-action="Index">Overview</a><a asp-controller="AdminManage" asp-action="Products">Products</a><a asp-controller="AdminManage" asp-action="Categories">Categories</a><a asp-controller="Admin" asp-action="Orders">Orders</a><a asp-controller="Admin" asp-action="Inventory">Inventory</a><a asp-controller="Admin" asp-action="Customers">Customers</a><a asp-controller="Admin" asp-action="Audit">Audit trail</a><a asp-controller="Admin" asp-action="SystemStatus">System status</a><a asp-controller="Catalog" asp-action="Index">View store</a></nav></aside><div class="admin-content">@RenderBody()</div></div>
+
+
+

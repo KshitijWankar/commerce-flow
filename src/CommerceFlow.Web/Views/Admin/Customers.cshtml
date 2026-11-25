@@ -1,0 +1,7 @@
+﻿@model CommerceFlow.Contracts.Administration.AdminPageDto<CommerceFlow.Contracts.Administration.AdminCustomerDto>
+@{ViewData["Title"]="Customers";}
+<span class="eyebrow">ADMINISTRATION</span><h1>Customers</h1><p class="muted">@Model.TotalCount records</p>
+@if(Model.Items.Count==0){<div class="notice">No records to display.</div>}else{
+<div class="table-scroll report-panel"><table><caption class="sr-only">Customers</caption><thead><tr><th scope="col">Email</th><th scope="col">Account ID</th><th scope="col">Active</th></tr></thead><tbody>@foreach(var row in Model.Items){<tr><td><a asp-controller="AdminManage" asp-action="Customer" asp-route-id="@row.Id">@row.Email</a></td><td>@row.Id</td><td>@(row.Active?"Yes":"No")</td></tr>}</tbody></table></div>}
+<nav class="pagination" aria-label="Report pages">@if(Model.Page>1){<a asp-route-page="@(Model.Page-1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Previous</a>}<span>Page @Model.Page</span>@if((long)Model.Page*Model.PageSize<Model.TotalCount){<a asp-route-page="@(Model.Page+1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Next</a>}</nav>
+

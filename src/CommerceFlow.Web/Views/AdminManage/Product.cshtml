@@ -1,0 +1,27 @@
+﻿@model CommerceFlow.Contracts.Administration.ManagedProductDto
+@{ViewData["Title"]=Model.Name;var categories=(IReadOnlyList<CommerceFlow.Contracts.Catalog.CatalogCategoryDto>)ViewData["Categories"]!;}
+<h1>@Model.Name</h1><p>@Model.Slug · @(Model.IsDeleted?"Retired":"Active")</p>
+@if(!Model.IsDeleted){
+<form asp-action="Product" asp-route-id="@Model.Id" method="post" class="report-panel editor-form"><h2>Product details</h2><input type="hidden" name="Version" value="@Model.Version"/>
+<div class="form-field"><label for="product-name">Name</label><input id="product-name" name="Name" value="@Model.Name" required maxlength="200"/></div>
+<div class="form-field"><label for="product-category">Category</label><select id="product-category" name="CategoryId">@foreach(var category in categories){<option value="@category.Id" selected="@(category.Id==Model.CategoryId)">@category.Name</option>}</select></div>
+<div class="form-field"><label for="product-description">Description</label><textarea id="product-description" name="Description" required maxlength="4000" rows="5">@Model.Description</textarea></div><div class="form-field"><label for="image-key">Product illustration</label><select id="image-key" name="ImageKey">@foreach(var key in new[]{"product","keyboard","hub","headphones"}){<option value="@key" selected="@(key==Model.ImageKey)">@key</option>}</select></div><img class="artwork-preview" src="@ProductArtwork.Path(Model.Slug,Model.ImageKey)" width="240" height="180" alt="Current product illustration"/><button class="button" type="submit">Save product</button></form>}
+<h2>Variants</h2>
+@foreach(var variant in Model.Variants){
+<section class="report-panel"><h3>@variant.Name</h3><p>SKU @variant.Sku · @(variant.IsDeleted?"Retired":"Active")</p>
+@if(!Model.IsDeleted && !variant.IsDeleted){
+<form asp-action="EditVariant" asp-route-id="@Model.Id" asp-route-variantId="@variant.Id" method="post" class="editor-form"><input type="hidden" name="Version" value="@variant.Version"/>
+<div class="form-field"><label for="name-@variant.Id">Variant name</label><input id="name-@variant.Id" name="Name" value="@variant.Name" required maxlength="200"/></div>
+<div class="form-field"><label for="price-@variant.Id">Price (INR)</label><input id="price-@variant.Id" name="Price" value="@variant.Price.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" type="number" min="0" step="0.01" required/></div><button class="button" type="submit">Save variant</button></form>
+<details><summary>Retire variant</summary><p>Historical orders and stock history are retained.</p><form asp-action="RetireVariant" asp-route-id="@Model.Id" asp-route-variantId="@variant.Id" method="post"><input type="hidden" name="Version" value="@variant.Version"/><button class="button danger" type="submit">Retire variant</button></form></details>}
+<a asp-action="Activity" asp-route-id="@variant.Id">Variant activity</a></section>
+}
+@if(!Model.IsDeleted){
+<form asp-action="CreateVariant" asp-route-id="@Model.Id" method="post" class="report-panel editor-form"><h2>Add variant</h2><input type="hidden" name="ProductVersion" value="@Model.Version"/>
+<div class="form-field"><label for="new-name">Variant name</label><input id="new-name" name="Name" required maxlength="200"/></div>
+<div class="form-field"><label for="new-sku">Unique SKU</label><input id="new-sku" name="Sku" required maxlength="64"/></div>
+<div class="form-field"><label for="new-price">Price (INR)</label><input id="new-price" name="Price" type="number" min="0" step="0.01" value="0" required/></div>
+<div class="form-field"><label for="new-stock">Initial stock</label><input id="new-stock" name="InitialStock" type="number" min="0" value="0" required/></div><button class="button" type="submit">Add variant</button></form>
+<details class="report-panel"><summary>Retire product</summary><p>This removes the offer from the store while preserving orders and inventory history.</p><form asp-action="RetireProduct" asp-route-id="@Model.Id" method="post"><input type="hidden" name="Version" value="@Model.Version"/><button class="button danger" type="submit">Retire product</button></form></details>}
+<a asp-action="Activity" asp-route-id="@Model.Id">Product activity</a>
+

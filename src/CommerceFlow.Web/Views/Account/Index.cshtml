@@ -1,0 +1,10 @@
+﻿@model CommerceFlow.Web.Models.PasswordForm
+@{ViewData["Title"]="Your account";}
+<section class="section account-panel"><span class="eyebrow">COMMERCEFLOW ACCOUNT</span><h1>Your account</h1>
+<p>Signed in as @User.Identity?.Name</p>
+<form asp-action="Password" method="post">
+<div asp-validation-summary="All" class="validation" role="alert"></div>
+<div class="form-field"><label asp-for="CurrentPassword">Current password</label><input asp-for="CurrentPassword" type="password" autocomplete="current-password" /><span asp-validation-for="CurrentPassword" class="validation"></span></div>
+<div class="form-field"><label asp-for="NewPassword">New password (12+ characters)</label><input asp-for="NewPassword" type="password" autocomplete="new-password" /><span asp-validation-for="NewPassword" class="validation"></span></div>
+<p>Changing your password ends your current session.</p><button type="submit" class="button">Change password</button>
+</form></section>

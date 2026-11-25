@@ -1,0 +1,7 @@
+﻿@model CommerceFlow.Contracts.Administration.AdminPageDto<CommerceFlow.Contracts.Administration.AdminMovementDto>
+@{ViewData["Title"]="Stock movements";}
+<span class="eyebrow">ADMINISTRATION</span><h1>Stock movements</h1><p class="muted">@Model.TotalCount records</p>
+@if(Model.Items.Count==0){<div class="notice">No records to display.</div>}else{
+<div class="table-scroll report-panel"><table><caption class="sr-only">Stock movements</caption><thead><tr><th scope="col">Kind</th><th scope="col">Available Δ</th><th scope="col">Reserved Δ</th><th scope="col">Sold Δ</th><th scope="col">Order</th><th scope="col">Reason</th><th scope="col">UTC</th></tr></thead><tbody>@foreach(var row in Model.Items){<tr><td>@row.Kind</td><td>@row.AvailableDelta</td><td>@row.ReservedDelta</td><td>@row.SoldDelta</td><td>@row.OrderId</td><td>@row.Reason</td><td>@row.AtUtc.ToString("u")</td></tr>}</tbody></table></div>}
+<nav class="pagination" aria-label="Report pages">@if(Model.Page>1){<a asp-route-page="@(Model.Page-1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Previous</a>}<span>Page @Model.Page</span>@if((long)Model.Page*Model.PageSize<Model.TotalCount){<a asp-route-page="@(Model.Page+1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Next</a>}</nav>
+

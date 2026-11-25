@@ -1,0 +1,3 @@
+﻿@model CommerceFlow.Contracts.Administration.CreateCategoryRequest
+@{ViewData["Title"]="Create category";}
+<h1>Create category</h1><form asp-action="CreateCategory" method="post" class="report-panel editor-form"><div asp-validation-summary="All" class="validation" role="alert"></div><div class="form-field"><label asp-for="Name">Category name</label><input asp-for="Name" maxlength="100" required/></div><div class="form-field"><label asp-for="Slug">Stable URL slug</label><input asp-for="Slug" maxlength="160" required pattern="[a-z0-9]+(-[a-z0-9]+)*"/><small>Lowercase words separated by hyphens. Slugs are preserved after creation.</small></div><button type="submit" class="button">Create category</button></form>

@@ -1,0 +1,172 @@
+﻿using CommerceFlow.Domain.Catalog;
+using CommerceFlow.Domain.Inventory;
+using CommerceFlow.Domain.Ordering;
+using Microsoft.EntityFrameworkCore;
+
+namespace CommerceFlow.Infrastructure.Persistence;
+
+// Provider configuration belongs to the composition root. SQL Server is required
+// before this context can be registered or migrations generated.
+public sealed class CommerceFlowDbContext(DbContextOptions<CommerceFlowDbContext> options) : DbContext(options)
+{
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductVariant> Variants => Set<ProductVariant>();
+    public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<InventoryReservation> Reservations => Set<InventoryReservation>();
+    public DbSet<Order> Orders => Set<Order>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        var category = model.Entity<Category>();
+        category.ToTable("Categories", "catalog");
+        category.HasKey(x => x.Id);
+        category.Property(x => x.Id).ValueGeneratedNever();
+        category.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        category.Property(x => x.Slug).HasMaxLength(160).IsRequired();
+        category.HasIndex(x => x.Slug).IsUnique();
+
+        var product = model.Entity<Product>();
+        product.ToTable("Products", "catalog");
+        product.HasKey(x => x.Id);
+        product.Property(x => x.Id).ValueGeneratedNever();
+        product.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        product.Property(x => x.Slug).HasMaxLength(160).IsRequired();
+        product.Property(x => x.Description).HasMaxLength(4000).IsRequired();
+        product.HasIndex(x => x.Slug).IsUnique();
+        product.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        product.Property<byte[]>("RowVersion").IsRowVersion();
+        // Explicit filters at query boundaries avoid hiding historical references.
+        // Deleted products must be excluded by customer catalog/checkout use cases.
+
+        var variant = model.Entity<ProductVariant>();
+        variant.ToTable("ProductVariants", "catalog",
+            table => table.HasCheckConstraint("CK_ProductVariants_Price", "[Price] >= 0 AND [Currency] = 'INR'"));
+        variant.HasKey(x => x.Id);
+        variant.Property(x => x.Id).ValueGeneratedNever();
+        variant.Property(x => x.Sku).HasMaxLength(64).IsRequired();
+        variant.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        variant.Property(x => x.Price).HasPrecision(18, 2);
+        variant.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+        variant.HasIndex(x => x.Sku).IsUnique();
+        variant.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        variant.Property<byte[]>("RowVersion").IsRowVersion();
+
+        var stock = model.Entity<InventoryItem>();
+        stock.ToTable("InventoryItems", "inventory", table =>
+            table.HasCheckConstraint("CK_InventoryItems_Stock", "[Available] >= 0 AND [Reserved] >= 0 AND [Sold] >= 0"));
+        stock.HasKey(x => x.Id);
+        stock.Property(x => x.Id).ValueGeneratedNever();
+        stock.ToTable("InventoryItems", "inventory", table => table.HasCheckConstraint("CK_InventoryItems_Utc", "DATEPART(TZOFFSET, [CreatedAtUtc]) = 0"));
+        stock.HasIndex(x => x.VariantId).IsUnique();
+        stock.HasOne<ProductVariant>().WithOne().HasForeignKey<InventoryItem>(x => x.VariantId)
+            .OnDelete(DeleteBehavior.Restrict);
+        stock.Property<byte[]>("RowVersion").IsRowVersion();
+
+        var order = model.Entity<Order>();
+        order.ToTable("Orders", "ordering", table =>
+        {
+            table.HasCheckConstraint("CK_Orders_Status", "[Status] BETWEEN 0 AND 9");
+            table.HasCheckConstraint("CK_Orders_Utc", "DATEPART(TZOFFSET, [CreatedAtUtc]) = 0");
+        });
+        order.HasKey(x => x.Id);
+        order.Property(x => x.Id).ValueGeneratedNever();
+        order.Property(x => x.OrderNumber).HasMaxLength(35).IsRequired();
+        order.HasIndex(x => x.OrderNumber).IsUnique();
+        order.HasIndex(x => new { x.CustomerId, x.CreatedAtUtc });
+        order.Property<byte[]>("RowVersion").IsRowVersion();
+        // Derived from immutable lines. Persisted commercial totals/tax follow checkout.
+        order.Ignore(x => x.Total);
+        order.Ignore(x => x.Currency);
+        order.OwnsOne(x => x.ShippingAddress, address =>
+        {
+            address.Property(x => x.Recipient).HasMaxLength(200).IsRequired();
+            address.Property(x => x.Line1).HasMaxLength(200).IsRequired();
+            address.Property(x => x.Line2).HasMaxLength(200);
+            address.Property(x => x.City).HasMaxLength(100).IsRequired();
+            address.Property(x => x.Region).HasMaxLength(100).IsRequired();
+            address.Property(x => x.PostalCode).HasMaxLength(20).IsRequired();
+            address.Property(x => x.CountryCode).HasColumnType("char(2)").IsRequired();
+        });
+        order.Navigation(x => x.ShippingAddress).IsRequired();
+        order.HasMany(x => x.Items).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Restrict);
+        order.Navigation(x => x.Items).HasField("_items").UsePropertyAccessMode(PropertyAccessMode.Field);
+        order.HasMany(x => x.History).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Restrict);
+        order.Navigation(x => x.History).HasField("_history").UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var line = model.Entity<OrderItem>();
+        line.ToTable("OrderItems", "ordering", table =>
+            table.HasCheckConstraint("CK_OrderItems_Values",
+                "[Quantity] BETWEEN 1 AND 1000 AND [UnitPrice] >= 0 AND [Currency] = 'INR'"));
+        line.HasKey(x => x.Id);
+        line.Property(x => x.Id).ValueGeneratedNever();
+        line.Property<Guid>("OrderId");
+        line.Property(x => x.Sku).HasMaxLength(64).IsRequired();
+        line.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        line.Property(x => x.UnitPrice).HasPrecision(18, 2);
+        line.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+        line.Ignore(x => x.Total);
+        line.HasIndex("OrderId", nameof(OrderItem.VariantId)).IsUnique();
+        line.HasOne<ProductVariant>().WithMany().HasForeignKey(x => x.VariantId).OnDelete(DeleteBehavior.Restrict);
+
+        var history = model.Entity<OrderStatusChange>();
+        history.ToTable("OrderStatusHistory", "ordering", table =>
+        {
+            table.HasCheckConstraint("CK_OrderHistory_Status", "([From] IS NULL OR [From] BETWEEN 0 AND 9) AND [To] BETWEEN 0 AND 9");
+            table.HasCheckConstraint("CK_OrderHistory_Utc", "DATEPART(TZOFFSET, [OccurredAtUtc]) = 0");
+        });
+        history.HasKey(x => x.Id);
+        history.Property(x => x.Id).ValueGeneratedNever();
+        history.Property<Guid>("OrderId");
+        history.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+        history.Property(x => x.Actor).HasMaxLength(200).IsRequired();
+        history.HasIndex("OrderId", nameof(OrderStatusChange.OccurredAtUtc));
+        history.HasIndex(x => x.CorrelationId);
+
+        var reservation = model.Entity<InventoryReservation>();
+        reservation.ToTable("InventoryReservations", "inventory", table =>
+        {
+            table.HasCheckConstraint("CK_Reservations_Values", "[Quantity] > 0 AND [Status] BETWEEN 0 AND 3 AND [ExpiresAtUtc] > [CreatedAtUtc]");
+            table.HasCheckConstraint("CK_Reservations_Utc", "DATEPART(TZOFFSET, [CreatedAtUtc]) = 0 AND DATEPART(TZOFFSET, [ExpiresAtUtc]) = 0");
+        });
+        reservation.HasKey(x => x.Id);
+        reservation.Property(x => x.Id).ValueGeneratedNever();
+        reservation.HasIndex(x => new { x.OrderId, x.InventoryItemId }).IsUnique();
+        reservation.HasIndex(x => new { x.Status, x.ExpiresAtUtc });
+        reservation.HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+        reservation.HasOne<InventoryItem>().WithMany().HasForeignKey(x => x.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+        reservation.Property<byte[]>("RowVersion").IsRowVersion();
+
+
+        var movement = model.Entity<InventoryMovement>();
+        movement.ToTable("InventoryMovements", "inventory", table =>
+        {
+            table.HasCheckConstraint("CK_Movements_Utc", "DATEPART(TZOFFSET, [OccurredAtUtc]) = 0");
+            table.HasCheckConstraint("CK_Movements_Deltas",
+                "([Kind] = 0 AND [AvailableDelta] >= 0 AND [ReservedDelta] = 0 AND [SoldDelta] = 0 AND [ReservationId] IS NULL AND [OrderId] IS NULL) OR " +
+                "([Kind] BETWEEN 1 AND 4 AND [ReservationId] IS NOT NULL AND [OrderId] IS NOT NULL AND (" +
+                "([Kind] = 1 AND [AvailableDelta] < 0 AND [ReservedDelta] = -[AvailableDelta] AND [SoldDelta] = 0) OR " +
+                "([Kind] = 2 AND [AvailableDelta] = 0 AND [ReservedDelta] < 0 AND [SoldDelta] = -[ReservedDelta]) OR " +
+                "([Kind] IN (3, 4) AND [AvailableDelta] > 0 AND [ReservedDelta] = -[AvailableDelta] AND [SoldDelta] = 0)))");
+        });
+        movement.HasKey(x => x.Id);
+        movement.Property(x => x.Id).ValueGeneratedNever();
+        movement.HasIndex(x => new { x.InventoryItemId, x.OccurredAtUtc });
+        movement.HasIndex(x => new { x.InventoryItemId, x.ReservationId, x.Kind })
+            .IsUnique().HasFilter("[ReservationId] IS NOT NULL");
+        movement.HasIndex(x => x.InventoryItemId, "UX_InventoryMovements_Opening")
+            .IsUnique().HasFilter("[Kind] = 0");
+        movement.HasOne<InventoryReservation>().WithMany().HasForeignKey(x => x.ReservationId)
+            .OnDelete(DeleteBehavior.Restrict);
+        movement.HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId)
+            .OnDelete(DeleteBehavior.Restrict);
+        stock.HasMany(x => x.Movements).WithOne().HasForeignKey(x => x.InventoryItemId)
+            .OnDelete(DeleteBehavior.Restrict);
+        stock.Navigation(x => x.Movements).HasField("_movements")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // CustomerId intentionally has no FK until Identity's GUID-key user is introduced.
+    }
+}
+
+

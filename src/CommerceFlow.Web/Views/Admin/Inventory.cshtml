@@ -1,0 +1,7 @@
+﻿@model CommerceFlow.Contracts.Administration.AdminPageDto<CommerceFlow.Contracts.Administration.AdminStockDto>
+@{ViewData["Title"]="Inventory";}
+<span class="eyebrow">ADMINISTRATION</span><h1>Inventory</h1><p class="muted">@Model.TotalCount records</p>
+@if(Model.Items.Count==0){<div class="notice">No records to display.</div>}else{
+<div class="table-scroll report-panel"><table><caption class="sr-only">Inventory</caption><thead><tr><th scope="col">Variant</th><th scope="col">SKU</th><th scope="col">Available</th><th scope="col">Reserved</th><th scope="col">Sold</th><th scope="col">Threshold</th><th scope="col">State</th><th scope="col">History</th></tr></thead><tbody>@foreach(var row in Model.Items){<tr><td><a asp-controller="AdminManage" asp-action="Stock" asp-route-id="@row.Id">@row.Name</a></td><td>@row.Sku</td><td>@row.Available</td><td>@row.Reserved</td><td>@row.Sold</td><td>@row.Threshold</td><td>@(row.Retired?"Retired":row.Available<=row.Threshold?"Low stock":"Available")</td><td><a asp-action="Movements" asp-route-id="@row.Id">Movements</a></td></tr>}</tbody></table></div>}
+<nav class="pagination" aria-label="Report pages">@if(Model.Page>1){<a asp-route-page="@(Model.Page-1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Previous</a>}<span>Page @Model.Page</span>@if((long)Model.Page*Model.PageSize<Model.TotalCount){<a asp-route-page="@(Model.Page+1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Next</a>}</nav>
+

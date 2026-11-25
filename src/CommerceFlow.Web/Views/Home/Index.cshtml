@@ -1,0 +1,14 @@
+﻿@model CommerceFlow.Web.Models.StoreModel
+@{ ViewData["Title"] = "Considered essentials"; }
+<section class="hero">
+    <div class="hero-copy"><span class="eyebrow">THE EVERYDAY COLLECTION</span><h1>Good things.<br />Better everyday.</h1><p>Find the pieces that make your space, your work, and your daily rituals feel a little more considered.</p><a class="button" asp-controller="Catalog" asp-action="Index">Explore the collection</a></div>
+    <div class="hero-art" role="img" aria-label="Abstract illustration of a thoughtfully arranged workspace"><div class="art-orbit"></div><div class="art-card"><span>LESS NOISE.<br />MORE PURPOSE.</span><span class="art-brand">CommerceFlow</span></div><div class="art-sphere"></div><span class="art-caption">DESIGNED FOR YOUR EVERYDAY</span></div>
+</section>
+<div class="value-strip"><span>Curated essentials</span><span>Clear pricing</span><span>Simple order tracking</span></div>
+<section class="section"><div class="section-heading"><div><span class="eyebrow">FIND YOUR NEXT FAVORITE</span><h2>The collection</h2></div><a asp-controller="Catalog" asp-action="Index">View all products</a></div>
+@if (Model.Unavailable) { <div class="notice" role="status"><h3>We couldn't load the collection</h3><p>Please check back shortly.</p><a asp-controller="Home" asp-action="Index">Try again</a></div> }
+else if(Model.Products is not null) { <partial name="_ProductGrid" model="Model.Products" /> }
+</section>
+<section class="editorial"><span class="eyebrow">A LITTLE MORE INTENTIONAL</span><h2>Make room for<br />what matters.</h2><p>Browse at your pace. Choose what works for you.</p><a class="button button-light" asp-controller="Catalog" asp-action="Index">Discover the collection</a></section>
+
+

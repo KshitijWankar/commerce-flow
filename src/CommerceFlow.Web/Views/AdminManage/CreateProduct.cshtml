@@ -1,0 +1,10 @@
+﻿@model CommerceFlow.Contracts.Administration.CreateProductRequest
+@{ViewData["Title"]="Create product";var categories=(IReadOnlyList<CommerceFlow.Contracts.Catalog.CatalogCategoryDto>)ViewData["Categories"]!;}
+<h1>Create product</h1><form asp-action="CreateProduct" method="post" class="report-panel editor-form"><div asp-validation-summary="All" class="validation" role="alert"></div>
+<div class="form-field"><label asp-for="CategoryId">Category</label><select asp-for="CategoryId" required><option value="">Choose a category</option>@foreach(var category in categories){<option value="@category.Id">@category.Name</option>}</select></div>
+@foreach(var name in new[]{"Name","Slug","Sku"}){<div class="form-field"><label for="@name">@name</label><input id="@name" name="@name" value="@(name=="Name"?Model.Name:name=="Slug"?Model.Slug:Model.Sku)" required maxlength="@(name=="Name"?200:name=="Slug"?160:64)"/></div>}
+<div class="form-field"><label asp-for="Description">Description</label><textarea asp-for="Description" required maxlength="4000" rows="5"></textarea></div>
+<div class="form-field"><label asp-for="Price">Unit price (INR)</label><input asp-for="Price" type="number" min="0" step="0.01" required/></div>
+<div class="form-field"><label asp-for="InitialStock">Initial available stock</label><input asp-for="InitialStock" type="number" min="0" required/></div>
+<div class="form-field"><label asp-for="ImageKey">Product illustration</label><select asp-for="ImageKey"><option value="product">Package</option><option value="keyboard">Keyboard</option><option value="hub">USB-C hub</option><option value="headphones">Headphones</option></select></div><p>SKU and slug become stable identifiers. Inventory receives one opening balance.</p><button class="button" type="submit" disabled="@(categories.Count==0)">Create product</button><a asp-action="CreateCategory">Create a category</a></form>
+

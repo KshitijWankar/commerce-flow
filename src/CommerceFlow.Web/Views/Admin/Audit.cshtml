@@ -1,0 +1,7 @@
+﻿@model CommerceFlow.Contracts.Administration.AdminPageDto<CommerceFlow.Contracts.Administration.AdminAuditDto>
+@{ViewData["Title"]="Audit trail";}
+<span class="eyebrow">ADMINISTRATION</span><h1>Audit trail</h1><p class="muted">@Model.TotalCount records</p>
+@if(Model.Items.Count==0){<div class="notice">No records to display.</div>}else{
+<div class="table-scroll report-panel"><table><caption class="sr-only">Audit trail</caption><thead><tr><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Resource</th><th scope="col">Correlation</th><th scope="col">UTC</th></tr></thead><tbody>@foreach(var row in Model.Items){<tr><td>@row.Action</td><td>@row.ActorId</td><td><a asp-controller="AdminManage" asp-action="Activity" asp-route-id="@row.ResourceId">@row.ResourceId</a></td><td>@row.CorrelationId</td><td>@row.AtUtc.ToString("u")</td></tr>}</tbody></table></div>}
+<nav class="pagination" aria-label="Report pages">@if(Model.Page>1){<a asp-route-page="@(Model.Page-1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Previous</a>}<span>Page @Model.Page</span>@if((long)Model.Page*Model.PageSize<Model.TotalCount){<a asp-route-page="@(Model.Page+1)" asp-route-id="@(ViewContext.RouteData.Values["id"] ?? Context.Request.Query["id"].ToString())">Next</a>}</nav>
+

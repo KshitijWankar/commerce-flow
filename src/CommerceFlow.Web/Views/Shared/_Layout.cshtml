@@ -1,0 +1,30 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="CommerceFlow — considered essentials, a straightforward shopping experience." />
+    <title>@ViewData["Title"] · CommerceFlow</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="announcement">Considered essentials. A better everyday.</div>
+    <header class="site-header">
+        <a class="brand" asp-controller="Home" asp-action="Index"><span class="brand-icon" aria-hidden="true">cf</span> CommerceFlow<span class="brand-dot">.</span></a>
+        <nav aria-label="Main navigation">
+            <a asp-controller="Home" asp-action="Index">Home</a>
+            <a asp-controller="Catalog" asp-action="Index">Shop collection</a>
+        </nav>
+        @if(User.Identity?.IsAuthenticated == true) { @if(User.IsInRole("Administrator")){<a asp-controller="Admin" asp-action="Index">Administration</a>}<a asp-controller="Account" asp-action="Index">My account</a>@if(User.IsInRole("Customer")){<a asp-controller="Store" asp-action="Cart">Cart</a><a asp-controller="Store" asp-action="Orders">Orders</a>}<form asp-controller="Account" asp-action="Logout" method="post"><button type="submit" class="nav-button">Sign out</button></form> } else { <a asp-controller="Account" asp-action="Login">Sign in</a> }
+    </header>
+    <main id="main" tabindex="-1">@RenderBody()</main>
+    <footer><a class="brand" asp-controller="Home" asp-action="Index">CommerceFlow.</a><p>Everyday essentials, considered.</p><a asp-controller="Home" asp-action="Privacy">Privacy</a><small>Portfolio demonstration · No real payments</small></footer>
+    <script src="~/js/store.js" asp-append-version="true" defer></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
+
+
+
+
