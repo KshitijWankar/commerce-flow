@@ -61,3 +61,8 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+# Linux container entry points must survive Windows autocrlf checkouts.
+*.sh text eol=lf
+**/Dockerfile text eol=lf
+infra/compose/*.conf text eol=lf
+infra/compose/sql/*.conf text eol=lf

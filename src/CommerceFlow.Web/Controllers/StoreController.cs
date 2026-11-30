@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using CommerceFlow.Contracts.Commerce;
 using CommerceFlow.Contracts.Identity;
 using CommerceFlow.Web.Services;
@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 namespace CommerceFlow.Web.Controllers;
 
 [Authorize(Roles=CommerceRoles.Customer), ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
-public sealed class StoreController(AccountApi api) : Controller
+public sealed class StoreController(AccountApi api,FinancialCommandSender financial,IConfiguration? configuration=null) : Controller
 {
     private async Task<HttpResponseMessage> Send(HttpMethod method,string path,object? body,CancellationToken ct) =>
         await api.SendAsync(method,path,body,await HttpContext.GetTokenAsync("access_token"),ct);
@@ -87,18 +87,31 @@ public sealed class StoreController(AccountApi api) : Controller
     public async Task<IActionResult> Payment(Guid id,PaymentRequest request,bool settle,CancellationToken ct)
     {
         if(!ModelState.IsValid) return BadRequest();
-        await Write(HttpMethod.Post,"api/v1/orders/"+id+(settle?"/payment/settle":"/payment"),request,ct);
-        return RedirectToAction(nameof(Order),new { id });
+        var result=await financial.SendAsync("api/v1/orders/"+id+(settle?"/payment/settle":"/payment"),request,
+            await HttpContext.GetTokenAsync("access_token"),id,ct);
+        if(result.Completed) return RedirectToAction(nameof(Order),new { id });
+        Response.StatusCode=result.Status;
+        return View("FinancialRetry",new CommerceFlow.Web.Models.FinancialRetryModel(id,nameof(Payment),request.IdempotencyKey,
+            request.Outcome.ToString(),settle,false,null,result.Message));
     }
     [HttpPost]
     public async Task<IActionResult> Cancel(Guid id,OrderActionRequest request,bool refund,CancellationToken ct)
     {
         if(!ModelState.IsValid) return BadRequest();
-        await Write(HttpMethod.Post,"api/v1/orders/"+id+(refund?"/refund":"/cancel"),request,ct);
-        return RedirectToAction(nameof(Order),new { id });
+        var result=await financial.SendAsync("api/v1/orders/"+id+(refund?"/refund":"/cancel"),request,
+            await HttpContext.GetTokenAsync("access_token"),id,ct);
+        if(result.Completed) return RedirectToAction(nameof(Order),new { id });
+        Response.StatusCode=result.Status;
+        return View("FinancialRetry",new CommerceFlow.Web.Models.FinancialRetryModel(id,nameof(Cancel),request.IdempotencyKey,
+            null,false,refund,request.Reason,result.Message));
     }
     public override async Task OnActionExecutionAsync(ActionExecutingContext context,ActionExecutionDelegate next)
     {
+        if(configuration?["Commerce:ProcessingProfile"]=="Distributed")
+        {
+            var action=context.ActionDescriptor.RouteValues["action"];
+            context.Result=HttpMethods.IsGet(Request.Method)?RedirectToAction(action,"DistributedStore",new{id=context.RouteData.Values["id"]}):Conflict("Use the distributed commerce route for this profile.");return;
+        }
         var result=await next();
         if(result.Exception is HttpRequestException or System.Text.Json.JsonException ||
             result.Exception is OperationCanceledException && !HttpContext.RequestAborted.IsCancellationRequested)

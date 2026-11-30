@@ -1,0 +1,10 @@
+{
+  "package": "@microsoft/signalr",
+  "version": "10.0.11",
+  "license": "MIT",
+  "repository": "git+https://github.com/dotnet/aspnetcore.git",
+  "source": "https://raw.githubusercontent.com/dotnet/aspnetcore/v10.0.11/LICENSE.txt",
+  "integrity": "sha512-FulOJ2EEtKvLQcswe/U7v8pzyXyk7Jua5xgWJPPwyQU/2Z9ORvKcVjyO75VvLsem+CJ1ORRexJ+7Bz1FCei2aw==",
+  "licenseSha256": "E1A7F024FDB8B7F09F5F75ED7F9723C9379DD6AA02F8EF0A24098EF7EFB48C35",
+  "normalization": "UTF-8 without BOM, LF newlines, one final newline"
+}

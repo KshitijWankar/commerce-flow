@@ -1,0 +1,71 @@
+# Phase 8 failure investigation: run 4cc9e0afd4a34fc1bd537ead570b4434
+
+The ordinary-PowerShell run executed 357 cases: 333 passed, 24 failed, zero skipped. All 295 accepted .NET identities are present; one baseline MVC recovery case failed. This is not a passing Phase 8 result. Complete original error messages and stack traces for every failure are extracted verbatim to artifacts/phase8/focused/failures-4cc9e0afd4a34fc1bd537ead570b4434.json. Group counts and identity observations are in failure-groups.json. Original TRX files and accepted baseline evidence are not overwritten.
+
+## Confirmed defects and corrections
+
+1. **18 broker cases: startup identity mismatch.** Every broker failure terminates in DistributedProfileGuard.StartAsync before the business scenario. SQL says: `Cannot insert explicit value for identity column in table 'ProcessingProfile' when IDENTITY_INSERT is set to OFF.` The actual generated schema creates an identity key, but the CLR marker initialized Id=1, forcing an explicit insert. Leave Id at zero for EF/SQL generation. Query the singleton under the existing transaction-owned application lock without assuming its generated key is 1: rollback can consume identity values. Existing/multiple/foreign profile checks fail closed. No IDENTITY_INSERT, identity-column alteration, database recreation or migration-history rewrite is used. The existing real SQL checkout case now also tests concurrent guard starts, restart idempotency and one persisted marker.
+
+2. **One distributed checkout case: incompatible receipt column length.** The SQL exception names reliability.CommerceOperations.Operation and truncated `DistributedCheck`. Its existing mapping/migration allows 16 characters; DistributedCheckout needs 19. Widen to nvarchar(32) with an additive forward EF migration. Retain exact existing operation strings, key scope, hashes, receipts and unique index semantics so replay identity does not change. The new migration has no data deletion; its narrowing Down is not used for recovery.
+
+3. **Four catalog cases: unsupported projected-object null comparison.** EF reports `.Sum(e => (long)new StockAvailability { ... } == null ? 0 : e.Inner.Available)` cannot translate. The Phase 8 availability projection was joined as a DTO, then tested for object null before grouping. Make its scalar availability nullable and coalesce the scalar after the left join. SQL handles COALESCE/aggregation for both Atomic inventory and Distributed projections; missing inventory still displays zero. There is no client-side enumeration or inventory authority change.
+
+4. **One existing MVC case: registration deadline under unbounded fixture load.** The failing assertion is CommerceBrowser.cs line 58 (registration redirect), before login, checkout or the fault-injected cancellation. The log shows POST /api/v1/auth/register to the real fixture, a 4.487-second Identity lookup and no completed HTTP response before teardown; total case duration is 9.235911 seconds against the unchanged eight-second Web downstream deadline. The late response then hits a disposed IServiceProvider. Bound the integration runner to two concurrent test collections for the 16 GB machine; do not increase the deadline, skip registration, bypass Identity/password hashing or alter expected responses. In-test Task.WhenAll/barriers still exercise actual concurrency. The resource/deadline conclusion follows the request trace and duration; a passing focused SQL rerun is still required to establish that the fixture correction resolves it.
+
+## Cleanup and original failure retention
+
+Unconditional `docker unpause` under ErrorActionPreference=Stop produced a secondary native error for an already running container. The new cleanup helper inspects real state and Compose ownership labels before mutations. It unpauses only Running+Paused, handles an already running/stopped/absent container, rechecks a concurrent unpause race, records diagnostics and performs project-scoped down/volume removal. Wrong ownership is refused. Native cleanup output is collected without allowing stderr promotion to replace the original test exception. This does not change EF/NuGet warnings or security settings.
+
+The verifier saves complete failed-test messages/stacks, original script exception, counts and failing stage before cleanup. A cleanup failure is separately recorded, and successful acceptance still requires cleanup success. On a subsequent run, leftovers are recovered only from failed acceptance records whose folder, run ID, fixture project and real container owner agree; an operator project or in-progress run without failure evidence is never adopted. This lets the single verification command recover a broker left behind by the previous cleanup bug.
+
+PowerShell cleanup state checks substitute only Docker command responses to test orchestration branches; they do not replace or count as SQL/RabbitMQ integration tests. All 357 .NET identities and seven previous browser identities remain required.
+
+## All 24 original failures
+- `CommerceFlow.IntegrationTests.SqlCatalogQueryTests.Search_treats_percent_as_literal_text_not_user_supplied_wildcard` — Catalog query SQL translation (4)
+- `CommerceFlow.IntegrationTests.SqlCatalogQueryTests.Soft_deleted_products_and_variants_are_hidden_in_list_and_details` — Catalog query SQL translation (4)
+- `CommerceFlow.IntegrationTests.Phase6ReplayHttpSqlTests.Real_mvc_recovers_a_lost_committed_financial_response_with_exact_original_receipt(operation: "cancel")` — Registration fixture resource/deadline failure (1)
+- `CommerceFlow.IntegrationTests.SqlCatalogQueryTests.Category_filter_and_price_pagination_use_database_ordering` — Catalog query SQL translation (4)
+- `CommerceFlow.IntegrationTests.DistributedParticipantSqlTests.Order_acceptance_replays_after_cart_consumption_and_rejects_other_customer_ownership` — Receipt operation column length (1)
+- `CommerceFlow.IntegrationTests.SqlCatalogQueryTests.Missing_inventory_displays_zero_availability` — Catalog query SQL translation (4)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Failed_SQL_retry_handoff_keeps_the_broker_delivery_unacknowledged_until_repair` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Two_customers_checking_out_the_last_unit_have_one_reservation_winner` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Retry_budget_survives_service_restart_and_audited_dead_letter_replay_recovers_once` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Declined_payment_compensates_before_failure_and_restores_available_stock` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Reconciliation_finishes_refund_from_owned_HTTP_evidence_when_result_consumption_fails` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Pending_settlement_and_late_reordered_result_cannot_undo_a_confirmed_order` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Mandatory_unroutable_publish_leaves_the_committed_outbox_pending` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.A_real_independent_inventory_process_restart_resumes_queued_work` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Distributed_HTTP_enforces_customer_ownership_admin_role_and_service_token_separation` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Ordering_host_restart_reloads_the_pending_saga_and_exact_command_receipt` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Producer_credentials_cannot_publish_to_another_services_exchange` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Missing_or_incompatible_schema_and_malformed_bodies_are_non_replayable_quarantine` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Confirmed_queue_publication_survives_a_real_broker_restart_with_its_volume` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Consumer_commit_before_ack_is_redelivered_without_duplicate_financial_effects` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Publisher_confirmation_before_local_recording_replays_after_ordering_restart_once` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Persisted_deadline_expires_pending_payment_and_compensates_without_charging` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.RabbitMQ_interruption_retains_committed_work_and_resumes_without_overselling` — Profile marker identity mismatch (18)
+- `CommerceFlow.BrokerTests.DistributedRabbitTests.Durable_broker_checkout_captures_once_and_refund_returns_stock_once` — Profile marker identity mismatch (18)
+
+## Post-fix evidence and remaining verification
+
+## Phase 8 full-suite failure repair — 2026-11-27
+Ordinary-PowerShell run **4cc9e0afd4a34fc1bd537ead570b4434** executed **357 cases: 333 passed, 24 failed, zero skipped**. All 295 accepted identities are present. All 24 names, complete exception messages and full stacks were extracted, grouped and retained in artifacts/phase8/focused/failures-4cc9e0afd4a34fc1bd537ead570b4434.json. See docs/phase8/failure-investigation-2026-11-27.md for every name and analysis. No failure is treated as passing.
+
+Root causes and changes:
+- **18 broker failures:** all occurred during startup, before broker scenarios: ProcessingProfile.Id was initialized to 1 despite its SQL IDENTITY mapping. Leave it database-generated, and locate the singleton without assuming a generated value, under the existing transaction/app lock. This also handles identity gaps after rollback. No IDENTITY_INSERT or destructive identity-column migration. The existing SQL checkout test now additionally checks concurrent/restarted guard initialization and one persisted marker.
+- **One receipt failure:** DistributedCheckout exceeded the existing nvarchar(16) operation field. Forward migration **20261126183543_DistributedReceiptOperationLength** widens it to nvarchar(32), retaining exact durable operation names, keys, hashes, existing rows and unique-index semantics. Generated migration SQL was inspected; no data or database is deleted and no historical migration is edited.
+- **Four catalog failures:** EF could not translate a DTO object-null test inside grouped availability aggregation. Use nullable scalar availability and SQL coalescing for both profiles, retaining missing-stock zero, server-side filtering/sorting/pagination and authoritative inventory ownership. No client evaluation.
+- **One baseline MVC recovery failure:** the failing assertion is registration, before login/checkout/cancellation. The real request shows a 4.487-second Identity lookup, no completed response before the unchanged eight-second downstream deadline, and a late response after fixture disposal. Bound integration collections to two concurrent workers for the 16 GB machine. Authentication, hashing, timeouts, assertions and in-test concurrency barriers remain intact. This resource/deadline correction still needs a successful normal-PowerShell SQL rerun; it is not claimed verified by the sandbox probe.
+- **Secondary Docker error:** replace unconditional unpause with state and real Compose-owner inspection. Running, stopped and absent containers do not receive unpause. Paused containers do; a concurrent unpause is rechecked. Always collect separate cleanup evidence and preserve/rethrow the primary error, with complete failed-TRX details saved before cleanup. Wrong owners are refused. Recorded failed-run leftovers can be cleaned on the next consolidated run only when folder/run/project/real ownership match, while current/in-progress/operator projects are excluded. This avoids a second manual cleanup command for the previous leaked fixture.
+
+Actual post-fix checks:
+- Full **22-project build passed**, zero warnings/errors. No auditing or analyzer suppression; EF1002 stays enabled.
+- **109/109 unit cases passed**, failure-fix-unit-regression.trx.
+- **5/5 model/ownership cases passed**, failure-model-regressions.trx, including identity-generation and operation-length regressions.
+- **10/10 scoped-service/MVC HTTP cases passed**, failure-fix-http-regressions.trx.
+- **12/12 deterministic PowerShell cleanup-state checks passed**, including wrong ownership, already running/stopped/absent, pause race, primary failure preservation and only recorded failed-run recovery and rejection of leftover containers/volumes after down. These substitute Docker responses solely for orchestration unit checks, not SQL/RabbitMQ integration evidence.
+- All **295/295 baseline identities** remain discoverable; complete discovery output and identity comparison are saved under artifacts/phase8/focused/failure-fix-*.
+- Core EF pending-model check passed. receipt-operation-widening.sql records the forward widening and index preservation; the migration was generated, **not applied in this sandbox**.
+- Focused SQL retry targeted nine identities across catalog, checkout/guard and MVC recovery. It failed before business assertions on LocalDB error 50/0x89c50118. TRX includes 17 failure records because class-fixture cleanup emitted eight additional duplicate-name failures. No SQL correctness/recovery pass is claimed. Real broker-focused execution is blocked by denied Docker engine/config access and requires the isolated setup in the verifier.
+
+Exact next step: execute **.\scripts\verify-phase8.ps1** in ordinary PowerShell with Docker Linux containers running. It applies the forward migration, bounds fixture resource use, safely recovers recorded failed-run broker leftovers, preserves original errors, and verifies all **357 .NET cases**, all seven original plus five new browser journeys, real broker/restart/replay/financial invariants, dependency audits and successful cleanup. Inspect every fresh gate and fix any further failure. **Phase 8 remains IN PROGRESS; do not mark it complete or start Phase 9.**

@@ -1,0 +1,24 @@
+﻿services:
+  rabbitmq:
+    image: ${CF_RABBIT_IMAGE:-rabbitmq:4.3.7-management}
+    hostname: commerceflow-rabbit
+    environment:
+      RABBITMQ_DEFAULT_USER: ${CF_RABBIT_USER:?Set an isolated setup user}
+      RABBITMQ_DEFAULT_PASS: ${CF_RABBIT_PASSWORD:?Set an isolated setup password}
+      RABBITMQ_DEFAULT_VHOST: cf_setup
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+    ports:
+      - "127.0.0.1:18872:5672"
+      - "127.0.0.1:18873:15672"
+    volumes:
+      - broker-data:/var/lib/rabbitmq
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    cpus: 1.5
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+volumes:
+  broker-data:

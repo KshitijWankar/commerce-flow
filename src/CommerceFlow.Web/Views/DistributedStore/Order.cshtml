@@ -1,0 +1,13 @@
+﻿@model CommerceFlow.Contracts.Distributed.V1.DistributedOrderDto
+@{ViewData["Title"]="Track your order";}
+<section class="section account-panel" data-distributed-status="@Url.Action("Status",new{id=Model.OrderId})" data-phase="@Model.Phase">
+<span class="eyebrow">@Model.OrderNumber</span><h1>@Model.Status</h1><p>Processing step: <strong>@Model.Phase</strong></p><p role="status" data-processing-status>Accepted work is durable. This page refreshes when its processing step changes.</p>
+<p>@Model.Total.ToString("N2") INR · reservation deadline @Model.ExpiresAtUtc.ToString("u")</p>
+@foreach(var line in Model.Items){<p>@line.Quantity × @line.Name · @line.UnitPrice.ToString("N2") INR</p>}
+@if(Model.Recovery is not null){<p class="validation" role="alert">@Model.Recovery</p>}
+@if(Model.CanPay||Model.CanSettle){<form asp-action="Payment" method="post"><input type="hidden" name="id" value="@Model.OrderId"/><input type="hidden" name="key" value="@Guid.NewGuid().ToString("N")"/><input type="hidden" name="settle" value="@(Model.CanSettle?"true":"false")"/>
+<label for="outcome">Payment outcome</label><select id="outcome" name="outcome"><option value="Success">Success</option><option value="Failure">Failure</option>@if(Model.CanPay){<option value="Pending">Pending</option>}</select><button type="submit" class="button">@(Model.CanSettle?"Settle simulated payment":"Run simulation")</button></form>}
+@if(Model.CanCancel||Model.CanRefund){<form asp-action="Cancel" method="post"><input type="hidden" name="id" value="@Model.OrderId"/><input type="hidden" name="key" value="@Guid.NewGuid().ToString("N")"/><input type="hidden" name="refund" value="@(Model.CanRefund?"true":"false")"/>
+<label for="reason">Reason</label><input id="reason" name="reason" maxlength="256" required/><button type="submit" class="button">@(Model.CanRefund?"Refund full amount":"Cancel order")</button></form>}
+<a asp-action="Order" asp-route-id="@Model.OrderId">Refresh order</a> · <a asp-action="Orders">All orders</a></section>
+@section Scripts{<script src="~/js/distributed-orders.js" asp-append-version="true" defer></script>}

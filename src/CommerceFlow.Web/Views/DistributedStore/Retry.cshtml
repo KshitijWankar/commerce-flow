@@ -1,0 +1,4 @@
+﻿@model CommerceFlow.Web.Models.DistributedRetryModel
+@{ViewData["Title"]="Recover your request";}
+<section class="section account-panel"><h1>Check your order before retrying</h1><p role="alert">@Model.Message</p><a asp-action="Orders">Inspect order history</a> · <a asp-action="Cart">Review cart</a>
+<form asp-action="Replay" method="post"><input type="hidden" asp-for="Command"/><button type="submit" class="button">Resend original command</button></form></section>

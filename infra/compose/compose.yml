@@ -1,0 +1,279 @@
+name: commerceflow-demo
+x-app: &app
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs:
+    - /tmp:uid=1654,gid=1654,mode=0700
+    - /home/app/.dotnet:uid=1654,gid=1654,mode=0700
+  mem_limit: 384m
+  cpus: 0.75
+  stop_grace_period: 45s
+  networks: [private]
+x-env: &env
+  ASPNETCORE_ENVIRONMENT: Development
+  Deployment__SecuredLocalDemo: 'true'
+  Deployment__SecretsDirectory: /run/deployment/secrets
+  Deployment__CertificateAuthority: /run/deployment/trust/ca.crt
+  Deployment__KeyRingDirectory: /var/keys
+  Kestrel__Certificates__Default__Path: /run/deployment/tls/service.pfx
+  Commerce__ProcessingProfile: ${CF_PROFILE:-Atomic}
+  Jwt__Issuer: CommerceFlow.${CF_PROFILE:-Atomic}
+  Jwt__Audience: CommerceFlow.${CF_PROFILE:-Atomic}.ApiClients
+  Notifications__CommerceEnabled: 'true'
+  Resilience__ReadPoliciesEnabled: 'true'
+services:
+  sql:
+    image: ${CF_SQL_IMAGE:?Set a reviewed SQL Server 2025 Linux x64 image digest}
+    platform: linux/amd64
+    user: '10001:10001'
+    environment: {ACCEPT_EULA: 'Y', MSSQL_PID: Developer, HOME: /var/opt/mssql}
+    working_dir: /var/opt/mssql
+    entrypoint: [/bin/sh, /run/config/start.sh]
+    volumes:
+      - sql-data:/var/opt/mssql
+      - sql-backups:/var/opt/mssql/backup
+      - ./sql/mssql.conf:/var/opt/mssql/mssql.conf:ro
+      - ./sql/start.sh:/run/config/start.sh:ro
+      - sql-material:/run/deployment:ro
+    mem_limit: 3g
+    cpus: 2
+    networks: [private]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, 'SQLCMDPASSWORD="$$(cat /run/deployment/sa-password)" SSL_CERT_FILE=/run/deployment/trust/ca.crt /opt/mssql-tools18/bin/sqlcmd -S sql -U sa -N -b -l 3 -Q "SET NOCOUNT ON; SELECT 1" -o /dev/null']
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 20s
+  redis:
+    image: redis:8.10.3@sha256:91cc9227bca4d2f717b1ad33d2ebba8127c16b0c2ca731dd9e6010d7629227a5
+    profiles: [distributed, cache, testing]
+    user: '999:999'
+    command: [redis-server, --port, '0', --tls-port, '6380', --tls-cert-file, /run/deployment/tls/redis.crt, --tls-key-file, /run/deployment/tls/redis.key, --tls-ca-cert-file, /run/deployment/trust/ca.crt, --tls-auth-clients, 'no', --aclfile, /run/deployment/users.acl, --save, '', --appendonly, 'no', --maxmemory, 128mb, --maxmemory-policy, allkeys-lru]
+    volumes:
+      - redis-material:/run/deployment:ro
+    tmpfs: [/data, /tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 0.5
+    networks: [private]
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli --tls --cacert /run/deployment/trust/ca.crt -h redis -p 6380 ping 2>&1 | grep -q NOAUTH']
+      interval: 5s
+      timeout: 3s
+      retries: 24
+  rabbitmq:
+    image: rabbitmq:4.3.7-management@sha256:8e913a7748f808be4ce117c3df11817935775bcd83934d4de92441a7e93e9899
+    profiles: [distributed, testing]
+    hostname: rabbitmq
+    environment: {RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: '+S 2:2'}
+    volumes:
+      - broker-data:/var/lib/rabbitmq
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - rabbitmq-material:/run/deployment:ro
+    mem_limit: 768m
+    cpus: 1.5
+    networks: [private]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+  prepare:
+    image: mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21
+    profiles: [tools]
+    user: '0:0'
+    network_mode: none
+    read_only: true
+    environment: {CF_PROFILE: '${CF_PROFILE:-Atomic}'}
+    entrypoint: [/bin/sh, /run/prepare.sh]
+    volumes:
+      - ${CF_STATE:?Run Initialize first}:/source:ro
+      - ./prepare.sh:/run/prepare.sh:ro
+      - api-material:/target/api
+      - web-material:/target/web
+      - gateway-material:/target/gateway
+      - inventory-material:/target/inventory
+      - payments-material:/target/payments
+      - notifications-material:/target/notifications
+      - sql-material:/target/sql
+      - redis-material:/target/redis
+      - rabbitmq-material:/target/rabbitmq
+      - operator-material:/target/operator
+      - sql-data:/storage/sql-data
+      - sql-backups:/storage/sql-backups
+  operator:
+    <<: *app
+    profiles: [tools]
+    restart: 'no'
+    image: commerceflow/operator:${CF_RELEASE:-phase10-local}
+    build: {context: ../.., dockerfile: tools/CommerceFlow.Deployment/Dockerfile}
+    environment:
+      CF_PROFILE: ${CF_PROFILE:-Atomic}
+      CF_BACKUP_ID: ${CF_BACKUP_ID:-}
+      CF_EXPECTED_DEPLOYMENT_ID: ${CF_EXPECTED_DEPLOYMENT_ID:?Select the initialized deployment identity}
+    command: [verify]
+    volumes:
+      - operator-material:/run/deployment:ro
+    depends_on: {sql: {condition: service_healthy}}
+  api:
+    <<: *app
+    image: commerceflow/api:${CF_RELEASE:-phase10-local}
+    build: {context: ../.., dockerfile: src/CommerceFlow.API/Dockerfile}
+    environment:
+      <<: *env
+      CF_HEALTH_HOST: api
+      GatewayForwarding__Enabled: 'true'
+      GatewayForwarding__KnownProxy: ${CF_GATEWAY_IP:-172.30.108.10}
+      GatewayForwarding__AllowedHosts: localhost;127.0.0.1
+      Cache__Mode: ${CF_CACHE_MODE:-Disabled}
+      Cache__KeyNamespace: cf:demo
+      Notifications__DeliveryProfile: Remote
+      Notifications__BaseUrl: https://notifications:8443/
+      Services__inventory__BaseUrl: https://inventory:8443/
+      Services__payments__BaseUrl: https://payments:8443/
+    volumes:
+      - api-material:/run/deployment:ro
+      - api-keys:/var/keys
+    depends_on: {sql: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, dotnet, /app/CommerceFlow.HealthProbe.dll]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+  web:
+    <<: *app
+    image: commerceflow/web:${CF_RELEASE:-phase10-local}
+    build: {context: ../.., dockerfile: src/CommerceFlow.Web/Dockerfile}
+    environment:
+      <<: *env
+      CF_HEALTH_HOST: web
+      GatewayForwarding__Enabled: 'true'
+      GatewayForwarding__KnownProxy: ${CF_GATEWAY_IP:-172.30.108.10}
+      GatewayForwarding__AllowedHosts: localhost;127.0.0.1
+      CommerceApi__BaseUrl: https://api:8443/
+    volumes:
+      - web-material:/run/deployment:ro
+      - web-keys:/var/keys
+    depends_on: {api: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, dotnet, /app/CommerceFlow.HealthProbe.dll]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+  gateway:
+    <<: *app
+    image: commerceflow/gateway:${CF_RELEASE:-phase10-local}
+    build: {context: ../.., dockerfile: src/CommerceFlow.Gateway/Dockerfile}
+    environment:
+      <<: *env
+      CF_HEALTH_HOST: gateway
+      Gateway__WebBaseUrl: https://web:8443/
+      Gateway__ApiBaseUrl: https://api:8443/
+      Gateway__PublicHosts: localhost;127.0.0.1
+    volumes:
+      - gateway-material:/run/deployment:ro
+      - gateway-keys:/var/keys
+    ports: ["127.0.0.1:7443:8443"]
+    networks:
+      private:
+        ipv4_address: ${CF_GATEWAY_IP:-172.30.108.10}
+      ingress: {}
+    depends_on: {web: {condition: service_healthy}, api: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, dotnet, /app/CommerceFlow.HealthProbe.dll]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+  inventory:
+    <<: *app
+    profiles: [distributed, testing]
+    image: commerceflow/inventory:${CF_RELEASE:-phase10-local}
+    build: {context: ../.., dockerfile: src/CommerceFlow.Inventory.API/Dockerfile}
+    environment:
+      <<: *env
+      CF_HEALTH_HOST: inventory
+    volumes:
+      - inventory-material:/run/deployment:ro
+      - inventory-keys:/var/keys
+    depends_on: {sql: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, dotnet, /app/CommerceFlow.HealthProbe.dll]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+  payments:
+    <<: *app
+    profiles: [distributed, testing]
+    image: commerceflow/payments:${CF_RELEASE:-phase10-local}
+    build: {context: ../.., dockerfile: src/CommerceFlow.Payments.API/Dockerfile}
+    environment:
+      <<: *env
+      CF_HEALTH_HOST: payments
+    volumes:
+      - payments-material:/run/deployment:ro
+      - payments-keys:/var/keys
+    depends_on: {sql: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, dotnet, /app/CommerceFlow.HealthProbe.dll]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+  notifications:
+    <<: *app
+    image: commerceflow/notifications:${CF_RELEASE:-phase10-local}
+    build: {context: ../.., dockerfile: src/CommerceFlow.Notifications.Worker/Dockerfile}
+    environment:
+      <<: *env
+      CF_HEALTH_HOST: notifications
+      Notifications__OutboxDirectory: /var/mail/reset
+      Notifications__CommerceOutboxDirectory: /var/mail/commerce
+      Notifications__HintBaseUrl: https://web:8443/
+    volumes:
+      - notifications-material:/run/deployment:ro
+      - notifications-keys:/var/keys
+      - private-mail:/var/mail
+    depends_on: {sql: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, dotnet, /app/CommerceFlow.HealthProbe.dll]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+networks:
+  private:
+    internal: true
+    ipam:
+      config: [{subnet: "${CF_PRIVATE_SUBNET:-172.30.108.0/24}"}]
+  ingress: {}
+volumes:
+  sql-data: {}
+  sql-backups: {}
+  broker-data: {}
+  private-mail: {}
+  api-keys: {}
+  web-keys: {}
+  gateway-keys: {}
+  inventory-keys: {}
+  payments-keys: {}
+  notifications-keys: {}
+  api-material: {}
+  web-material: {}
+  gateway-material: {}
+  inventory-material: {}
+  payments-material: {}
+  notifications-material: {}
+  sql-material: {}
+  redis-material: {}
+  rabbitmq-material: {}
+  operator-material: {}

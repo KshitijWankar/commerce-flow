@@ -1,4 +1,4 @@
-﻿using CommerceFlow.Domain.Cart;
+using CommerceFlow.Domain.Cart;
 using CommerceFlow.Domain.Payments;
 using CommerceFlow.Domain.Ordering;
 using CommerceFlow.Domain.Catalog;
@@ -59,7 +59,7 @@ internal static class CommerceMappings
         receipt.ToTable("CommerceOperations", "reliability", table =>
             table.HasCheckConstraint("CK_CommerceOperations_Utc","DATEPART(TZOFFSET,[CreatedAtUtc]) = 0"));
         receipt.HasKey(x => x.Id); receipt.Property(x => x.Id).ValueGeneratedNever();
-        receipt.Property(x => x.Operation).HasMaxLength(16).IsRequired();
+        receipt.Property(x => x.Operation).HasMaxLength(32).IsRequired();
         receipt.Property(x => x.Key).HasMaxLength(80).UseCollation("Latin1_General_100_BIN2").IsRequired();
         receipt.Property(x => x.RequestHash).HasColumnType("char(64)").IsRequired();
         receipt.Property(x => x.ResponseJson).HasColumnType("nvarchar(max)").IsRequired();

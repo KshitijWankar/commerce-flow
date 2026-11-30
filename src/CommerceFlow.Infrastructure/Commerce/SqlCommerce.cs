@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -12,10 +12,13 @@ using CommerceFlow.Domain.Ordering;
 using CommerceFlow.Domain.Payments;
 using CommerceFlow.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CommerceFlow.Infrastructure.Commerce;
 
-public sealed class SqlCommerce(IDbContextFactory<CommerceFlowDbContext> factory, TimeProvider clock) : ICommerce, IAdminCommerce
+public sealed class SqlCommerce(IDbContextFactory<CommerceFlowDbContext> factory, TimeProvider clock, ILogger<SqlCommerce>? logger = null, CommerceFlow.Infrastructure.Caching.CommerceReadCache? cache = null) : ICommerce, IAdminCommerce
 {
     private static ResourceConflictException Conflict(string message) => new(message);
     private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value))));
@@ -77,6 +80,11 @@ public sealed class SqlCommerce(IDbContextFactory<CommerceFlowDbContext> factory
     }
 
     public async Task<CartDto> CartAsync(Guid customer, CancellationToken ct = default)
+    {
+        if (cache?.Enabled == true) return await cache.CartAsync(customer, () => CartUncachedAsync(customer, ct), ct);
+        return await CartUncachedAsync(customer, ct);
+    }
+    private async Task<CartDto> CartUncachedAsync(Guid customer, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -385,19 +393,32 @@ public sealed class SqlCommerce(IDbContextFactory<CommerceFlowDbContext> factory
         var count = 0;
         foreach (var id in ids)
         {
-            await using var db = await factory.CreateDbContextAsync(ct);
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            await Lock(db, "CommerceFlow:order:" + id.ToString("N"), ct);
-            var order = await OrderQuery(db).SingleAsync(x => x.Id == id, ct);
-            if (order.Status != OrderStatus.PaymentPending) continue;
-            var reservations = await Reservations(db, order, ct);
-            if (!reservations.Any(x => x.Status == ReservationStatus.Active && x.ExpiresAtUtc <= now)) continue;
-            var stocks = await Stocks(db, reservations.Select(x => x.InventoryItemId), ct);
-            VerifyReservations(order, reservations, stocks);
-            Release(order, reservations, stocks, now, true, "system:reservation-expiry", "Reservation expired");
-            var payment = await db.Payments.SingleOrDefaultAsync(x => x.OrderId == id, ct);
-            if (payment?.State == PaymentState.Pending) payment.Complete(false, "Reservation expired", now);
-            await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); count++;
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await using var db = await factory.CreateDbContextAsync(ct);
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await Lock(db, "CommerceFlow:order:" + id.ToString("N"), ct);
+                var order = await OrderQuery(db).SingleAsync(x => x.Id == id, ct);
+                if (order.Status != OrderStatus.PaymentPending) continue;
+                var reservations = await Reservations(db, order, ct);
+                now = clock.GetUtcNow();
+                if (!reservations.Any(x => x.Status == ReservationStatus.Active && x.ExpiresAtUtc <= now)) continue;
+                var stocks = await Stocks(db, reservations.Select(x => x.InventoryItemId), ct);
+                VerifyReservations(order, reservations, stocks);
+                Release(order, reservations, stocks, now, true, "system:reservation-expiry", "Reservation expired");
+                var payment = await db.Payments.SingleOrDefaultAsync(x => x.OrderId == id, ct);
+                if (payment?.State == PaymentState.Pending) payment.Complete(false, "Reservation expired", now);
+                await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); count++;
+            }
+            catch (Exception error) when (error is DbUpdateException or InvalidOperationException or ArgumentException ||
+                error is SqlException { Number: 1205 or 1222 or 51000 })
+            {
+                // Disposal rolls back this order before continuing the bounded batch.
+                // Cancellation and connection failures still fail the batch/stop.
+                (logger ?? NullLogger<SqlCommerce>.Instance).LogError(error,
+                    "Reservation expiry failed for order {OrderId}; transaction rolled back and will be retried in a later batch.", id);
+            }
         }
         return count;
     }

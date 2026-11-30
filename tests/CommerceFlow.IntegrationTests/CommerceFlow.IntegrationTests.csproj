@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../tools/CommerceFlow.Deployment/CommerceFlow.Deployment.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.10.0" />
     <PackageReference Include="xunit" Version="2.8.1" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.1" />
@@ -21,8 +22,15 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CommerceFlow.API\CommerceFlow.API.csproj" />
     <ProjectReference Include="..\..\src\CommerceFlow.Web\CommerceFlow.Web.csproj" />
+    <ProjectReference Include="..\..\src\CommerceFlow.Notifications.Worker\CommerceFlow.Notifications.Worker.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../../src/CommerceFlow.Inventory.API/CommerceFlow.Inventory.API.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Payments.API/CommerceFlow.Payments.API.csproj" />
+  </ItemGroup>
+  <ItemGroup><None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+<ItemGroup><ProjectReference Include="../../src/CommerceFlow.Gateway/CommerceFlow.Gateway.csproj"/></ItemGroup>
 </Project>
 
 

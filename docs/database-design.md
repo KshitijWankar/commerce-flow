@@ -1,4 +1,4 @@
-﻿# Database design
+# Database design
 
 SQL Server with module schemas, GUID keys, UTC datetimeoffset, bounded strings, decimal(18,2) money, INR currency, restrictive historical deletes and optimistic rowversions. Actual migrations are preserved and additive.
 
@@ -8,8 +8,8 @@ SQL Server with module schemas, GUID keys, UTC datetimeoffset, bounded strings, 
 | 20261125112119_IdentityAndAdministration | Applied/verified Phase 3 |
 | 20261125113158_Phase3Completion | Applied/verified Phase 3, including existing-row upgrade |
 | 20261125121601_Phase4Commerce | Applied/verified Phase 4, including existing-order/reservation/ledger upgrade |
-| 20261125162629_Phase5Administration | Generated/reviewed; expands movement CHECK for signed available adjustments; final application pending |
-| 20261125170009_Phase5ProductImages | Generated/reviewed; optional product artwork relation; final application pending |
+| 20261125162629_Phase5Administration | Applied/verified Phase 5; signed available adjustment CHECK |
+| 20261125170009_Phase5ProductImages | Applied/verified Phase 5; optional product artwork relation |
 
 ## Current model
 ```mermaid
@@ -62,3 +62,36 @@ Adjusted movement kind is appended as value 7; existing values remain unchanged.
 Saved account addresses, notifications and outbox/processed-message tables are future work. CommerceOperations is a synchronous command receipt, not a messaging outbox. See phase-4-commerce.md and phase-5-administration.md.
 
 
+
+Phase 6 adds no schema/package change. Existing deadlines, rowversions, ledger constraints and operation uniqueness support the new failure/concurrency scenarios. Final verification still checks model alignment and existing-data migrations.
+
+## Phase 7 verified service-owned database
+NotificationDbContext owns the separate CommerceFlowNotifications database on the same local SQL engine. It contains notifications.DeliveryJobs and DeliveryAudit plus its own migrations history. No Identity/commerce entity or cross-database FK is referenced. NotificationDatabase.Validate rejects a commerce database name; architecture/DI/publication tests enforce project/runtime ownership. Local development shares a Windows identity; deployment needs distinct principals.
+
+Migration 20261126030733_NotificationDelivery is additive to the new database only. DeliveryJobs has a GUID key, client owner, canonical SHA-256 fingerprint, encrypted nullable credential payload, correlation, UTC deadline/schedule, bounded state/attempt counters, lease ID/until, safe error code and required rowversion. State/lease/payload/UTC CHECKs and due/lease/expiry indexes defend shape and claiming. DeliveryAudit has a restrictive FK to its own job and safe event/attempt/UTC only. Terminal job states erase payload; safe metadata remains for replay/history. No commerce migration/model change.
+
+```mermaid
+erDiagram
+    DeliveryJobs ||--o{ DeliveryAudit : records
+    DeliveryJobs {
+        guid Id PK
+        string ClientId
+        string Fingerprint
+        string ProtectedPayload
+        int State
+        int Attempts
+        datetimeoffset ExpiresAtUtc
+        datetimeoffset NextAttemptAtUtc
+        guid LeaseId
+        datetimeoffset LeaseUntilUtc
+        binary RowVersion
+    }
+```
+
+
+## Phase 8 owned persistence
+Phase 8 is **verified complete**: 361 .NET tests and 12 browser acceptance cases passed, including real SQL/RabbitMQ/restart gates. Atomic remains the default. See [completion evidence](phase8/completion.md), [implementation](phase8/implementation.md), [ADR 0009](adr/0009-distributed-commerce-saga.md), [owned migration/local profiles](phase8/local-development.md) and [acceptance](phase8/acceptance.md). [Phase 9](phase-9-plan.md) awaits approval; no cache/gateway/expanded telemetry implementation is claimed.
+
+## Phase 9 verified additions
+
+Final Phase 9 run 0bd4fee4d7e444b2a217a1e0dcce2674 passed four owner EF model-alignment/idempotent-script gates and real SQL application. Core migration 20261127083000_Phase9CacheAndNotificationIntents adds the transactionally maintained catalog generation and source notice intents; Notifications migration 20261127080726_Phase9CommerceNotices adds owned notices/read markers/audit. [Tables/contracts](phase9/database-and-contracts.md), [evidence](phase9/completion.md). No cross-owner FK/direct write is introduced. Phase 10 proposes separate runtime SQL principals and packaged migration jobs on new container datasets; no new schema migration or live data cutover has been executed.

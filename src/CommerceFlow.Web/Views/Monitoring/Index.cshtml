@@ -1,0 +1,19 @@
+@model CommerceFlow.Web.Controllers.MonitoringView
+@{Layout="_AdminLayout";ViewData["Title"]="System capabilities";}
+<h1>System capabilities</h1><p>Checked @Model.Health.CheckedAtUtc.ToString("dd MMM yyyy HH:mm:ss") UTC</p>
+<dl><dt>SQL ready</dt><dd>@Model.Health.SqlReady</dd><dt>Durable acceptance</dt><dd>@Model.Health.DurableAcceptance</dd>
+<dt>Processing</dt><dd>@Model.Health.Processing</dd><dt>Cache</dt><dd>@Model.Health.Cache</dd><dt>Notifications</dt><dd>@Model.Health.Notifications</dd>
+<dt>Pending messages</dt><dd>@Model.Health.PendingMessages</dd><dt>Quarantined messages</dt><dd>@Model.Health.QuarantinedMessages</dd><dt>Oldest pending seconds</dt><dd>@Model.Health.OldestPendingSeconds</dd></dl>
+<h2>Notification delivery requiring recovery</h2>
+@if(Model.Failed.Count==0){<p>No exhausted notification intents.</p>}
+@foreach(var intent in Model.Failed){<article class="panel"><h3>@intent.Kind / @intent.State</h3><p>@intent.Attempts attempts</p>
+<form asp-action="Replay" method="post"><input type="hidden" name="id" value="@intent.Id"/><input type="hidden" name="version" value="@intent.Version"/>
+<label for="reason-@intent.Id">Recovery reason</label><input id="reason-@intent.Id" name="reason" required maxlength="256"/><button type="submit">Retry original notification</button></form></article>}
+<a asp-action="Index">Refresh capabilities</a>
+
+<h2>Private email simulation recovery</h2>
+@if(!Model.MailAvailable){<p>Mail delivery history is temporarily unavailable.</p>}
+else if(Model.FailedMail.Count==0){<p>No exhausted email simulations.</p>}
+@foreach(var item in Model.FailedMail){<article class="panel"><h3>@item.Kind / @item.State</h3><p>@item.Attempts attempts</p><form asp-action="Replay" method="post">
+<input type="hidden" name="id" value="@item.Id"/><input type="hidden" name="version" value="@item.Version"/><input type="hidden" name="mail" value="true"/>
+<label for="mail-reason-@item.Id">Recovery reason</label><input id="mail-reason-@item.Id" name="reason" required maxlength="256"/><button type="submit">Retry original email simulation</button></form></article>}

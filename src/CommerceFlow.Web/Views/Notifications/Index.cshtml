@@ -1,0 +1,16 @@
+@model CommerceFlow.Contracts.Notifications.V1.CommerceNoticePage
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+@{ ViewData["Title"]="Notifications"; var distributed=Config["Commerce:ProcessingProfile"]=="Distributed"; }
+<section class="section"><p class="eyebrow">Your account</p><h1>Notifications</h1>
+<p data-notification-unread>@Model.Unread unread updates</p>
+@if(Model.Items.Count==0){<p>No updates yet. Your order updates will appear here.</p>}
+@foreach(var item in Model.Items){
+<article class="panel" data-notice-id="@item.Id"><h2>@(item.Kind=="LowStock"?"Low stock alert":"Order update")</h2>
+<p>@item.State</p><time datetime="@item.OccurredAtUtc.ToString("O")">@item.OccurredAtUtc.ToString("dd MMM yyyy HH:mm") UTC</time>
+@if(item.Kind=="LowStock"){<a asp-controller="@(distributed?"DistributedAdmin":"Admin")" asp-action="Inventory">Review inventory</a>}
+@if(item.Kind=="OrderStatus"){<a asp-controller="@(distributed?"DistributedStore":"Store")" asp-action="Order" asp-route-id="@item.ResourceId">View order</a>}
+@if(item.ReadAtUtc is null){<form asp-action="Read" method="post"><input type="hidden" name="id" value="@item.Id"/><button type="submit">Mark as read</button></form>}else{<p>Read</p>}
+</article>}
+<nav aria-label="Notification pages">@if(Model.Page>1){<a asp-action="Index" asp-route-page="@(Model.Page-1)">Previous</a>}@if(Model.Items.Count==Model.PageSize){<a asp-action="Index" asp-route-page="@(Model.Page+1)">Next</a>}</nav>
+<p><a asp-action="Index">Refresh notifications</a></p><p data-notification-connection role="status" aria-live="polite">Connecting for updates...</p>
+</section>

@@ -1,4 +1,4 @@
-﻿# API contracts
+# API contracts
 
 Implemented routes use explicit Contracts DTOs, async SQL operations/cancellation and Problem Details. Entity models are never returned directly. Generated Swagger/OpenAPI tooling is still pending.
 
@@ -67,3 +67,19 @@ All routes below require Administrator and return no-store responses. Body versi
 Existing category/product create/update/retire, variant add/retire, inventory receive/threshold and fulfillment routes remain. CreateProductRequest/EditProductRequest accept optional imageKey from product|keyboard|hub|headphones. Omission preserves existing selection; arbitrary URLs/file paths are rejected. Catalog DTOs project the stored key; local fallback handles legacy missing images. Product mutations guard the image change with the product rowversion. OrderDto.CustomerId is the actual owner, not the admin actor.
 
 Admin command receipt scope is authenticated actor + admin-cancel/admin-refund + key. Financial ownership and customer routes are unchanged. Read current order after a replay to obtain its latest lifecycle. Forms do not expose arbitrary status transitions or partial/late refunds.
+
+## Phase 6 compatible error/recovery additions
+Existing methods/status codes and auth/ownership policies remain. Handled Problem Details adds code, retryable and traceId. SQL deadlock/lock timeout/application-lock timeout returns transaction_contention with retryable=true; EF stale version returns stale_version with false; business/key/stock conflicts use resource_conflict with false. Clients must review current state as appropriate. A retryable flag does not authorize a new key or relax business rules. Framework/SQL exception text is omitted.
+
+MVC financial actions retain original typed commands after uncertain success bodies, timeout or 5xx. Recovery forms allow explicit same-key retry/current-order inspection; 400/401/403/404 responses do not show a retry button. The API remains authoritative and independently validates every resubmission. No fault-control or expiry-admin endpoints are added.
+
+## Phase 7 verified internal notification contract
+Notifications.Worker is a separate host. POST /internal/v1/deliveries requires machine issuer CommerceFlow.ServiceClients, audience CommerceFlow.Notifications, subject commerce-api and delivery.submit scope. It accepts SubmitDeliveryRequest (deliveryId, purpose=password-reset, bounded recipient/token, original UTC expiresAtUtc, bounded safe correlationId). HTTP 202 with Location/DeliveryAcceptedDto means persisted acceptance, not delivered mail. Same ID/content replays that acceptance; changed content 409; invisible owner 404; invalid body 400; oversized body 413; rate limiting 429; unavailable service 503. No raw details/credentials returned.
+
+GET /internal/v1/deliveries/{id} and /health/ready require delivery.read scope and the same machine identity. Status has ID/state/attempts/expiry/optional next attempt/error code only; no email/token/ciphertext/fingerprint. /health/live alone is public and does not claim database/delivery readiness. Controllers return no-store personal/operational results. No CORS/cookie authority is configured on the service.
+
+API's Remote adapter uses normal HTTPS validation and a separate one-minute service credential, never the browser JWT. Two bounded attempts preserve ID/body/expiry; permanent 4xx denies are not retried. Existing Local profile and public forgot/reset contracts remain; transport failures map to the existing generic response rather than exposing account existence. Production mail is still unavailable. No new public delivery/control endpoint is added to CommerceFlow.API.
+
+
+## Phase 8 asynchronous commerce
+Phase 8 is approved and implemented in source, awaiting full acceptance. The verified Atomic behavior remains the default. See [implementation and protocol](phase8/implementation.md), [ADR 0009](adr/0009-distributed-commerce-saga.md), [owned database/local profile migration](phase8/local-development.md), [required verification evidence](phase8/acceptance.md) and [actual progress](phase8/progress.md). Source changes and focused checks are not evidence of passing SQL/broker/browser acceptance.

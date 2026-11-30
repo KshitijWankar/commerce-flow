@@ -1,4 +1,4 @@
-﻿using System.Xml.Linq;
+using System.Xml.Linq;
 namespace CommerceFlow.UnitTests;
 public class ArchitectureTests
 {
@@ -12,8 +12,11 @@ public class ArchitectureTests
         var allowed = new Dictionary<string, string[]>
         {
             ["Domain"] = [], ["Application"] = ["CommerceFlow.Domain", "CommerceFlow.Contracts"],
-            ["Infrastructure"] = ["CommerceFlow.Application"], ["Contracts"] = [],
-            ["Web"] = ["CommerceFlow.Contracts"]
+            ["Infrastructure"] = ["CommerceFlow.Application", "CommerceFlow.Messaging"], ["Contracts"] = [],
+            // Approved Phase 8 infrastructure adapter: no business host/database dependency.
+            ["Messaging"] = ["CommerceFlow.Contracts"],
+            ["Web"] = ["CommerceFlow.Contracts", "CommerceFlow.ServiceDefaults"],
+            ["ServiceDefaults"] = []
         };
         foreach (var (layer, dependencies) in allowed)
         {

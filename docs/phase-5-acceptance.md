@@ -1,6 +1,6 @@
-﻿# Phase 5 final acceptance
+# Phase 5 final acceptance
 
-Implementation is ready; execution acceptance is pending. Do not mark Phase 5 complete from a build, discovery or filtered run.
+Phase 5 COMPLETE. Inspected normal-PowerShell evidence completed 2026-11-25T17:30:00.6883580Z: 208/208 .NET cases and both real Edge browser cases passed, zero failures/skips; build/smokes/migrations and saved NuGet/npm audits passed. artifacts/phase5/verification.json and referenced TRX/browser reports are the accepted evidence.
 
 | Requirement | Implementation / assertions |
 |---|---|
@@ -37,4 +37,4 @@ Successful artifacts: verification.json (Phase5Complete=true only after every ga
 Browser data lives in a generated CommerceFlowBrowserTests_<32hex> database. Cleanup validates the exact internally generated name and stops only its own host processes. The main CommerceFlow database is migrated/seeded but never dropped by verification. Temporary operator credentials exist only in the child process environment. Password recovery reads only the current run's account mail file and removes that matched file after reset.
 
 ## Evidence currently available
-Accepted milestone: 172/172. Current local build/model/syntax checks passed; 139 selected cases passed; 208 discovered, all baseline names retained. New SQL and actual browser assertions have not executed successfully in the sandbox. Final acceptance remains pending.
+Final accepted evidence: 208/208 .NET cases (83 unit, 125 integration), 2/2 real browser cases; all 172 prior case identities and original Phase 4 cases preserved. Screenshots are actual artifacts in the referenced browser directory. Phase 6 was subsequently approved; see phase-6-progress.md.

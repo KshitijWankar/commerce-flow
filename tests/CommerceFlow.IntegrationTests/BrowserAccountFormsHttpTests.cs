@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using CommerceFlow.Contracts.Identity;
@@ -92,6 +92,30 @@ public sealed class BrowserAccountFormsHttpTests
         using(var reset=await host.Post("/Account/Reset","/Account/Reset",new() { ["Email"]="account@example.test",["Token"]="test-recovery-token",["NewPassword"]="NewExample!12345" }))
             Assert.Contains("Password reset completed",await reset.Content.ReadAsStringAsync());
         Assert.Equal(new[] { "/api/v1/auth/register","/api/v1/auth/password/forgot","/api/v1/auth/password/reset" },host.Backend.Writes);
+    }
+    [Fact]
+    public async Task Recovery_rate_limit_stops_forwarding_and_a_new_web_fixture_has_an_independent_budget()
+    {
+        await using(var shared=await Start())
+        {
+            for(var attempt=0;attempt<20;attempt++)
+            {
+                using var accepted=await shared.Post("/Account/Forgot","/Account/Forgot",new(){["Email"]="rate-limit@example.test"});
+                Assert.Equal(HttpStatusCode.OK,accepted.StatusCode);
+                Assert.Contains("If the account is eligible",await accepted.Content.ReadAsStringAsync());
+            }
+            using var limited=await shared.Post("/Account/Forgot","/Account/Forgot",new(){["Email"]="rate-limit@example.test"});
+            Assert.Equal(HttpStatusCode.TooManyRequests,limited.StatusCode);
+            Assert.Equal(20,shared.Backend.Writes.Count);
+            Assert.All(shared.Backend.Writes,path=>Assert.Equal("/api/v1/auth/password/forgot",path));
+        }
+        // Independent browser acceptance groups get independent real hosts, not
+        // higher limits, fake client IPs, or a wait for the security window.
+        await using var isolated=await Start();
+        using var recovered=await isolated.Post("/Account/Forgot","/Account/Forgot",new(){["Email"]="isolated@example.test"});
+        Assert.Equal(HttpStatusCode.OK,recovered.StatusCode);
+        Assert.Contains("If the account is eligible",await recovered.Content.ReadAsStringAsync());
+        Assert.Equal("/api/v1/auth/password/forgot",Assert.Single(isolated.Backend.Writes));
     }
     [Fact]
     public async Task Logout_is_post_only_requires_csrf_and_invalidates_replayed_session_reference()

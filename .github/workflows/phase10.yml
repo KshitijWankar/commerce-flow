@@ -1,0 +1,105 @@
+name: CommerceFlow delivery verification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: commerceflow-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: pwsh
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  MSBUILDDISABLENODEREUSE: '1'
+  DOTNET_CLI_USE_MSBUILD_SERVER: '0'
+  UseSharedCompilation: 'false'
+  DOTNET_CLI_HOME: ${{ github.workspace }}/.local
+  NUGET_PACKAGES: ${{ github.workspace }}/.local/packages
+jobs:
+  windows-compatibility:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.11.1'
+      - run: dotnet restore CommerceFlow.sln
+      - run: ./scripts/prepare-web-assets.ps1
+      - run: dotnet build CommerceFlow.sln --no-restore -m:1
+      - run: dotnet test tests/CommerceFlow.UnitTests --no-build --no-restore --settings tests/phase10-sequential.runsettings
+      - run: dotnet test tests/CommerceFlow.IntegrationTests --no-build --no-restore --settings tests/phase10-sequential.runsettings --filter FullyQualifiedName~Phase10DeploymentTests
+      - name: Windows launcher and process-evidence contracts
+        shell: powershell
+        run: |
+          ./tests/CommerceFlow.ScriptTests/LocalDevelopment.Tests.ps1
+          ./tests/CommerceFlow.ScriptTests/Phase9NodeProcess.Tests.ps1
+          ./tests/CommerceFlow.ScriptTests/Phase9Evidence.Tests.ps1
+          ./tests/CommerceFlow.ScriptTests/Phase10.Tests.ps1
+      # Full Windows LocalDB + Linux-Docker acceptance is a separate operator
+      # run, never an untrusted privileged self-hosted PR job.
+  linux-integration-packaging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.11.1'
+      - name: Validate workflow semantics and all deployment overlays
+        run: ./scripts/phase10-ci-config.ps1
+      - name: Verify deployment guards in a restricted Linux container
+        run: python scripts/phase10-linux-contracts.py
+      - run: dotnet restore CommerceFlow.sln
+      - run: dotnet tool restore
+      - run: ./scripts/prepare-web-assets.ps1
+      - run: npm ci --prefix tests/CommerceFlow.BrowserTests --ignore-scripts --no-fund
+      - run: ./scripts/audit-phase10.ps1
+      - run: dotnet build CommerceFlow.sln --no-restore -m:1
+      - run: ./tests/CommerceFlow.ScriptTests/Phase10.Tests.ps1
+      - run: node tests/CommerceFlow.BrowserTests/node_modules/playwright-core/cli.js install --with-deps chromium --only-shell
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.local/playwright
+      - run: ./scripts/phase10-migration-artifacts.ps1
+      - name: All accepted identities, real SQL/broker/cache, packaged ingress and image scans
+        run: ./scripts/verify-phase10.ps1 -Layer LinuxAcceptance
+      - name: Upload only explicitly sanitized summaries and release metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase10-sanitized-linux-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            artifacts/phase10/**/summary.json
+            artifacts/phase10/**/browser-summary.json
+            artifacts/phase10/**/image-manifest.json
+            artifacts/phase10/**/container-ingress-restart.json
+            artifacts/phase10/**/resources.jsonl
+            artifacts/phase10/**/*-sbom.cdx.json
+            artifacts/phase10/migrations/*.sql
+            artifacts/phase10/migrations/manifest.json
+  release-review:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: [windows-compatibility, linux-integration-packaging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: commerceflow-release-review
+    steps:
+      - run: |
+          Write-Output 'Required build jobs passed. Review sanitized artifacts, Windows full regression and recovery evidence before approving a release.'
+          Write-Output 'No registry publication or public deployment is authorized by this workflow.'

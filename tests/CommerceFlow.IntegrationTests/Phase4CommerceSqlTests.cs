@@ -477,11 +477,7 @@ public sealed class Phase4CommerceSqlTests(SqlServerFixture fixture) : IClassFix
     public async Task Additive_commerce_migration_preserves_existing_orders_reservations_and_ledger()
     {
         var database = "CommerceFlowUpgradeTests_" + Guid.NewGuid().ToString("N");
-        var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
-        {
-            DataSource = @"(localdb)\MSSQLLocalDB", InitialCatalog = database,
-            IntegratedSecurity = true, Encrypt = true, TrustServerCertificate = true
-        };
+        var connection = TestSqlEndpoint.ForDatabase(database, connectTimeout: 15);
         var options = new DbContextOptionsBuilder<CommerceFlow.Infrastructure.Persistence.CommerceFlowDbContext>()
             .UseSqlServer(connection.ConnectionString).Options;
         await using var db = new CommerceFlow.Infrastructure.Persistence.CommerceFlowDbContext(options);
@@ -498,7 +494,14 @@ public sealed class Phase4CommerceSqlTests(SqlServerFixture fixture) : IClassFix
                 [CommerceFlow.Domain.Ordering.OrderItem.Snapshot(variant, 1)], now,
                 new CommerceFlow.Domain.Ordering.ShippingAddress("Existing", "12 Road", null, "Pune", "MH", "411001", "IN"));
             var reservation = stock.Reserve(Guid.NewGuid(), order.Id, 1, now, TimeSpan.FromMinutes(10));
-            db.AddRange(category, product, variant, stock, order, reservation); await db.SaveChangesAsync();
+            // Represent historical writes, before the Phase 9 save hook/table existed.
+            // Use the same relational mappings but base EF persistence, not current runtime hooks.
+            await using(var legacyWriter=new DbContext(new DbContextOptionsBuilder()
+                .UseSqlServer(connection.ConnectionString).UseModel(db.Model).Options))
+            {
+                legacyWriter.AddRange(category, product, variant, stock, order, reservation);
+                await legacyWriter.SaveChangesAsync();
+            }
             db.ChangeTracker.Clear();
             await migrator.MigrateAsync();
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
@@ -508,12 +511,20 @@ public sealed class Phase4CommerceSqlTests(SqlServerFixture fixture) : IClassFix
             Assert.Equal(2, stored.Movements.Count);
             Assert.Equal(ReservationStatus.Active, (await db.Reservations.SingleAsync(x => x.Id == reservation.Id)).Status);
             Assert.False(await db.Carts.AnyAsync()); Assert.False(await db.Payments.AnyAsync());
+            // The additive seed is installed only on upgrade, and current writes then invalidate normally.
+            var revision=await db.Set<CommerceFlow.Infrastructure.Caching.CacheRevision>().SingleAsync();
+            Assert.Equal(0,revision.Generation);
+            var currentVariant=await db.Variants.SingleAsync(x=>x.Id==variant.Id);currentVariant.ChangePrice(124m);
+            await db.SaveChangesAsync();
+            await db.Entry(revision).ReloadAsync();Assert.Equal(1,revision.Generation);
+            Assert.Equal(123.45m,(await db.Orders.SingleAsync(x=>x.Id==order.Id)).Total);
         }
         finally
         {
             if (new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(db.Database.GetConnectionString()).InitialCatalog != database ||
                 !database.StartsWith("CommerceFlowUpgradeTests_", StringComparison.Ordinal))
                 throw new InvalidOperationException("Refusing cleanup outside generated upgrade database.");
+            TestSqlEndpoint.AssertCleanup(db.Database.GetConnectionString()!);
             await db.Database.EnsureDeletedAsync();
         }
     }

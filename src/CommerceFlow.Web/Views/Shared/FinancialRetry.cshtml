@@ -1,0 +1,17 @@
+﻿@model CommerceFlow.Web.Models.FinancialRetryModel
+@{ViewData["Title"]="Review financial operation";}
+<section class="section account-panel"><h1>Review financial operation</h1><p role="alert">@Model.Message</p>
+<p>Order @Model.OrderId</p>
+<a asp-action="Order" asp-route-id="@Model.OrderId">Check current order</a>
+@if(Context.Response.StatusCode is 409 or 503){
+<form asp-action="@Model.Action" method="post">
+<input type="hidden" name="id" value="@Model.OrderId"/>
+<input type="hidden" name="IdempotencyKey" value="@Model.IdempotencyKey"/>
+@if(Model.Outcome is not null){<input type="hidden" name="Outcome" value="@Model.Outcome"/>}
+<input type="hidden" name="settle" value="@Model.Settle.ToString().ToLowerInvariant()"/>
+<input type="hidden" name="refund" value="@Model.Refund.ToString().ToLowerInvariant()"/>
+@if(Model.Reason is not null){<input type="hidden" name="Reason" value="@Model.Reason"/><p>Original reason: @Model.Reason</p>}
+<p>This reuses the original command key. It does not authorize a new payment or change the amount.</p>
+<button type="submit" class="button">Retry original operation</button>
+</form>}
+</section>

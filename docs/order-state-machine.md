@@ -1,4 +1,4 @@
-﻿# Order lifecycle
+# Order lifecycle
 
 ```mermaid
 stateDiagram-v2
@@ -39,4 +39,8 @@ Distributed Saga compensation/retries/outbox are later phases and do not replace
 
 
 ## Administrator financial authority (Phase 5)
-Administrator forms expose only existing permitted fulfillment/cancellation/refund use cases. They cannot set arbitrary payment states. Explicit admin scope bypasses only the customer-owner lookup, retaining locking, lifecycle/reservation checks, unique payment/refund constraints and durable replay. Order/refund ownership stays with the customer; history/audit and captured-stock return movements record the administrator. Unpaid release movements retain their original order/reservation linkage; cancellation history/audit identify the actor. New final SQL/browser assertions are pending; see phase-5-acceptance.md.
+Administrator forms expose only existing permitted fulfillment/cancellation/refund use cases. They cannot set arbitrary payment states. Explicit admin scope bypasses only the customer-owner lookup, retaining locking, lifecycle/reservation checks, unique payment/refund constraints and durable replay. Order/refund ownership stays with the customer; history/audit and captured-stock return movements record the administrator. Unpaid release movements retain their original order/reservation linkage; cancellation history/audit identify the actor. Phase 5 SQL/browser assertions passed; broader Phase 6 race/fault assertions passed final acceptance (254 .NET and four real browser cases). See phase-6-acceptance.md.
+
+
+## Phase 8 Saga phases
+Phase 8 is approved and implemented in source, awaiting full acceptance. The verified Atomic behavior remains the default. See [implementation and protocol](phase8/implementation.md), [ADR 0009](adr/0009-distributed-commerce-saga.md), [owned database/local profile migration](phase8/local-development.md), [required verification evidence](phase8/acceptance.md) and [actual progress](phase8/progress.md). Source changes and focused checks are not evidence of passing SQL/broker/browser acceptance.

@@ -1,0 +1,13 @@
+﻿@model CommerceFlow.Web.Models.DistributedCheckoutForm
+@{ViewData["Title"]="Checkout";}
+<section class="section account-panel"><span class="eyebrow">SECURE CHECKOUT</span><h1>Shipping details</h1><p>Submitting creates a pending order. We reserve stock before asking you to choose a simulated payment outcome.</p>
+<form asp-action="Checkout" method="post"><div asp-validation-summary="All" class="validation" role="alert"></div>
+<input asp-for="IdempotencyKey" type="hidden"/><input asp-for="CartVersion" type="hidden"/><input asp-for="Quote" type="hidden"/>
+<div class="form-field"><label asp-for="Recipient">Recipient</label><input asp-for="Recipient" autocomplete="name"/><span asp-validation-for="Recipient"></span></div>
+<div class="form-field"><label asp-for="Line1">Address line 1</label><input asp-for="Line1" autocomplete="address-line1"/><span asp-validation-for="Line1"></span></div>
+<div class="form-field"><label asp-for="Line2">Address line 2</label><input asp-for="Line2" autocomplete="address-line2"/></div>
+<div class="form-field"><label asp-for="City">City</label><input asp-for="City" autocomplete="address-level2"/><span asp-validation-for="City"></span></div>
+<div class="form-field"><label asp-for="Region">State or region</label><input asp-for="Region" autocomplete="address-level1"/><span asp-validation-for="Region"></span></div>
+<div class="form-field"><label asp-for="PostalCode">Postal code</label><input asp-for="PostalCode" autocomplete="postal-code"/><span asp-validation-for="PostalCode"></span></div>
+<div class="form-field"><label asp-for="CountryCode">Country code</label><input asp-for="CountryCode" maxlength="2" autocomplete="country"/><span asp-validation-for="CountryCode"></span></div>
+<button type="submit" class="button">Place pending order</button></form></section>

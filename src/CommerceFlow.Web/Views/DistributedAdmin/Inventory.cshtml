@@ -1,0 +1,6 @@
+@model IReadOnlyList<CommerceFlow.Contracts.Distributed.V1.StockStatusDto>
+@{ViewData["Title"]="Inventory operations";}
+<section class="section"><a asp-action="Index">Administration</a><h1>Inventory</h1><p>Live balances from the authoritative Inventory service.</p>
+@if(Model.Count==0){<p>No stock is provisioned yet. Create a catalog variant and check its processing state before adjusting it.</p>}
+@foreach(var stock in Model){<article class="panel"><h2><a asp-action="Stock" asp-route-id="@stock.VariantId">@(stock.Name??stock.Sku??stock.VariantId.ToString())</a></h2><p>@stock.Available available · @stock.Reserved reserved · @stock.Sold sold</p>@if(stock.Available<=stock.LowStockThreshold){<strong>Low stock</strong>}</article>}
+</section>

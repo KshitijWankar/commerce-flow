@@ -1,4 +1,4 @@
-﻿# Requirements
+# Requirements
 CommerceFlow demonstrates correct commerce workflows and gradual service extraction. Actors: customer, administrator, background worker. Payments are simulated; never accept real card data.
 
 | Capability | Required behavior (planned) |
@@ -21,6 +21,6 @@ Eight-project Visual Studio solution, explicit inward references, SDK pin, build
 
 
 ## Acceptance status
-Phase 2 is accepted from inspected normal-terminal evidence: all eight projects built, migration/seed/connectivity verified, 66 tests passed with no failures/skips, both smoke checks passed, transitive audit clean and Pkcs 10.0.13 resolved. See phase-2-acceptance.md for exact scope and limits. Phase 3 is now accepted from the final 110/110 reports, including Identity/admin/password recovery and category/variant lifecycle. Phase 4 is accepted from inspected 156/156 passing reports, an applied additive migration, successful build/smokes and clean saved transitive audit. Phase 5 awaits approval. See phase-3-completion.md and phase-4-acceptance.md.
+Phase 2 is accepted from inspected normal-terminal evidence: all eight projects built, migration/seed/connectivity verified, 66 tests passed with no failures/skips, both smoke checks passed, transitive audit clean and Pkcs 10.0.13 resolved. See phase-2-acceptance.md for exact scope and limits. Phase 3 is now accepted from the final 110/110 reports, including Identity/admin/password recovery and category/variant lifecycle. Phase 4 is accepted from inspected 156/156 passing reports, an applied additive migration, successful build/smokes and clean saved transitive audit. Phase 5 is accepted from 208 passing .NET cases and two real browser cases with clean saved audits/build/smokes. Phase 6 is accepted from 254 passing .NET cases, two focused selector checks and four real browser journeys, with successful final audits/build/model/migrations/smokes. Phase 7 extraction is proposal-only and awaits approval. See phase-3-completion.md and phase-4-acceptance.md.
 
 

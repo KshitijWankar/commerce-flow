@@ -1,6 +1,6 @@
-﻿# ADR 0006: Explicit administrator authority and curated product artwork
+# ADR 0006: Explicit administrator authority and curated product artwork
 
-Date: 2026-11-25. Status: implemented; full Phase 5 acceptance pending.
+Date: 2026-11-25. Status: accepted and verified in Phase 5 (208 .NET cases and two browser journeys passed).
 
 ## Context
 Operators need edit/refund/customer workflows without impersonating purchasers or duplicating order/stock rules. Product media must be legal, work locally and preserve existing database upgrade scenarios.

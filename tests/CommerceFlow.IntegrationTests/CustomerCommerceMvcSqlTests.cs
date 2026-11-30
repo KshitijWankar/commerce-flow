@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Security.Cryptography;
 using CommerceFlow.API;
 using CommerceFlow.Domain.Catalog;
@@ -19,6 +19,24 @@ public sealed class CustomerCommerceMvcSqlTests(SqlServerFixture fixture) : ICla
     private static Uri Address(WebApplication app) => new(Assert.Single(app.Services.GetRequiredService<IServer>()
         .Features.Get<IServerAddressesFeature>()!.Addresses));
 
+    private async Task<string> PersistedOrderSnapshot(Guid orderId,Guid stockId)
+    {
+        await using var db=fixture.CreateDbContext();
+        return System.Text.Json.JsonSerializer.Serialize(new {
+            Order=await db.Orders.Where(x=>x.Id==orderId).Select(x=>new {
+                x.CustomerId,x.Status,History=x.History.Count,Total=x.Items.Sum(i=>i.UnitPrice*i.Quantity)
+            }).SingleAsync(),
+            Stock=await db.InventoryItems.Where(x=>x.Id==stockId).Select(x=>new {
+                x.Available,x.Reserved,x.Sold,Movements=x.Movements.Count
+            }).SingleAsync(),
+            Reservations=await db.Reservations.Where(x=>x.OrderId==orderId).OrderBy(x=>x.Id)
+                .Select(x=>new {x.Id,x.Status,x.Quantity}).ToArrayAsync(),
+            Receipts=await db.CommerceOperations.CountAsync(x=>x.OrderId==orderId),
+            Payments=await db.Payments.CountAsync(x=>x.OrderId==orderId),
+            Refunds=await db.Refunds.CountAsync(x=>x.OrderId==orderId),
+            Audits=await db.AuditLogs.CountAsync(x=>x.ResourceId==orderId)
+        });
+    }
     [Theory]
     [InlineData("Success")]
     [InlineData("Failure")]
@@ -101,9 +119,18 @@ public sealed class CustomerCommerceMvcSqlTests(SqlServerFixture fixture) : ICla
             }
             using var stranger=new CommerceBrowser(Address(web)); await stranger.RegisterAndLogin();
             using(var hidden=await stranger.Get(orderUrl)) Assert.Equal(HttpStatusCode.NotFound,hidden.StatusCode);
+            var beforeDeniedCancellation=await PersistedOrderSnapshot(orderId,stockId);
             using(var attack=await stranger.Submit(await stranger.Page("/Account"),"/Store/Cancel",new() {
                 ["id"]=orderId.ToString(),["IdempotencyKey"]=Guid.NewGuid().ToString("N"),["Reason"]="Another customer's order" }))
-                Assert.Equal(HttpStatusCode.Redirect,attack.StatusCode);
+            {
+                // Phase 6 preserves the API's ownership-denial status. A denied
+                // financial operation is not an uncertain command to retry.
+                Assert.Equal(HttpStatusCode.NotFound,attack.StatusCode);
+                var denied=await attack.Content.ReadAsStringAsync();
+                Assert.DoesNotContain("Retry original operation",denied);
+                Assert.DoesNotContain("name=\"IdempotencyKey\"",denied);
+            }
+            Assert.Equal(beforeDeniedCancellation,await PersistedOrderSnapshot(orderId,stockId));
             await using(var db=fixture.CreateDbContext())
                 Assert.Equal("PaymentPending",(await db.Orders.SingleAsync(x=>x.Id==orderId)).Status.ToString());
             var detail=await customer.Page(orderUrl);

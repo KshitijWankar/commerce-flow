@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using CommerceFlow.Contracts.Administration;
 using CommerceFlow.Contracts.Catalog;
 using CommerceFlow.Contracts.Commerce;
@@ -12,8 +12,20 @@ using Microsoft.AspNetCore.Mvc.Filters;
 namespace CommerceFlow.Web.Controllers;
 
 [Authorize(Roles=CommerceRoles.Administrator),ResponseCache(NoStore=true,Location=ResponseCacheLocation.None),RequestSizeLimit(16384)]
-public sealed class AdminManageController(AccountApi api) : Controller
+public sealed class AdminManageController(AccountApi api,FinancialCommandSender financial,IConfiguration? configuration=null) : Controller
 {
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        if(configuration?["Commerce:ProcessingProfile"]=="Distributed")
+        {
+            var action=context.ActionDescriptor.RouteValues["action"];
+            if(HttpMethods.IsGet(context.HttpContext.Request.Method)&&action is "Stock" or "Order")
+            {context.ActionArguments.TryGetValue("id",out var id);context.Result=RedirectToAction(action,"DistributedAdmin",new{id});return;}
+            if(action is "Receive" or "Adjust" or "Threshold" or "Fulfill" or "Cancel" or "RetryCancel")
+            {context.Result=Conflict("Use the distributed operations page for this processing profile.");return;}
+        }
+        base.OnActionExecuting(context);
+    }
     private async Task<HttpResponseMessage> Send(HttpMethod method,string path,object? body,CancellationToken ct)=>
         await api.SendAsync(method,"api/v1/"+path,body,await HttpContext.GetTokenAsync("access_token"),ct);
     private async Task<T> Read<T>(string path,CancellationToken ct)
@@ -127,7 +139,12 @@ public sealed class AdminManageController(AccountApi api) : Controller
     [HttpPost] public async Task<IActionResult> Cancel(Guid id,OrderActionRequest request,bool refund,CancellationToken ct)
     {
         if(!ModelState.IsValid) return Failed(nameof(Order),new { id });
-        return await Write(HttpMethod.Post,"admin/orders/"+id+(refund?"/refund":"/cancel"),request,ct)?RedirectToAction(nameof(Order),new { id }):Failed(nameof(Order),new { id });
+        var result=await financial.SendAsync("api/v1/admin/orders/"+id+(refund?"/refund":"/cancel"),request,
+            await HttpContext.GetTokenAsync("access_token"),id,ct);
+        if(result.Completed) return RedirectToAction(nameof(Order),new { id });
+        Response.StatusCode=result.Status;
+        return View("FinancialRetry",new CommerceFlow.Web.Models.FinancialRetryModel(id,nameof(Cancel),request.IdempotencyKey,
+            null,false,refund,request.Reason,result.Message));
     }
     [HttpGet] public async Task<IActionResult> Customer(Guid id,CancellationToken ct)=>View(await Read<CustomerDetailDto>("admin/customers/"+id,ct));
     [HttpPost] public async Task<IActionResult> Customer(Guid id,CustomerStateRequest request,CancellationToken ct)

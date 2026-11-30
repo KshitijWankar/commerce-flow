@@ -1,0 +1,10 @@
+﻿@model CommerceFlow.Web.Models.DistributedStockModel
+@{ViewData["Title"]="Manage stock";}
+<section class="section account-panel"><a asp-action="Inventory">Inventory</a><h1>Stock management</h1><p>@Model.Stock.VariantId</p><p>@Model.Stock.Available available · @Model.Stock.Reserved reserved · @Model.Stock.Sold sold</p>
+<form asp-action="Adjust" method="post"><input type="hidden" name="id" value="@Model.Stock.VariantId"/><input type="hidden" name="operation" value="@Guid.NewGuid().ToString()"/><input type="hidden" name="version" value="@Model.Stock.Version"/>
+<label for="delta">Available stock adjustment</label><input id="delta" name="delta" type="number" value="0"/>
+<label for="threshold">Low-stock threshold</label><input id="threshold" name="threshold" type="number" min="0" value="@Model.Stock.LowStockThreshold"/>
+<label for="reason">Reason</label><input id="reason" name="reason" required maxlength="256"/><button type="submit" class="button">Save stock change</button></form>
+<h2>Movement history</h2>@if(Model.Movements.Count==0){<p>No recorded movements.</p>}
+@foreach(var m in Model.Movements){<article class="panel"><strong>@m.Kind</strong><p>@m.AtUtc.ToString("u") · available @m.AvailableDelta · reserved @m.ReservedDelta · sold @m.SoldDelta</p><p>@m.Reason</p></article>}
+</section>

@@ -1,0 +1,3 @@
+﻿@model CommerceFlow.Web.Models.DistributedRetryModel
+@{ViewData["Title"]="Recover administrative request";}
+<section class="section account-panel"><h1>Inspect the current result</h1><p role="alert">@Model.Message</p><a asp-action="Orders">Inspect orders</a> · <a asp-action="Inventory">Inspect inventory</a><form asp-action="Retry" method="post"><input asp-for="Command" type="hidden"/><button type="submit" class="button">Resend original command</button></form></section>

@@ -1,0 +1,7 @@
+﻿@model CommerceFlow.Contracts.Distributed.V1.DistributedDashboardDto
+@{ViewData["Title"]="Distributed administration";}
+<section class="section"><span class="eyebrow">COMMERCE OPERATIONS</span><h1>Administration</h1>
+<nav aria-label="Operations navigation"><a asp-action="Orders">Orders</a> · <a asp-action="Inventory">Inventory</a> · <a asp-action="Messages">Recovery queues</a> · <a asp-controller="AdminManage" asp-action="Products">Catalog management</a> · <a asp-controller="Admin" asp-action="Customers">Customers</a></nav>
+<div class="product-grid"><article class="panel"><h2>@Model.Orders orders</h2><p>@Model.InFlight processing · @Model.Confirmed confirmed</p></article><article class="panel"><h2>@Model.Captured.ToString("N2") INR captured</h2><p>@Model.Refunded.ToString("N2") INR refunded</p></article></div>
+<p>Financial figures are durable event projections. Last projection update: @(Model.ProjectionUpdatedAtUtc?.ToString("u")??"Awaiting first financial result"). Pending compensation may change net totals.</p>
+</section>

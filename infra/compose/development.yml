@@ -1,0 +1,6 @@
+# Explicit loopback diagnostics only. Never publish data-service ports.
+services:
+  api:
+    ports: ["127.0.0.1:7444:8443"]
+  web:
+    ports: ["127.0.0.1:7445:8443"]

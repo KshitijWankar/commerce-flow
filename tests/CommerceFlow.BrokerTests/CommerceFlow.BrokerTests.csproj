@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.10.0" />
+    <PackageReference Include="xunit" Version="2.8.1" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.1" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/CommerceFlow.API/CommerceFlow.API.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Inventory.API/CommerceFlow.Inventory.API.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Payments.API/CommerceFlow.Payments.API.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Transport.RabbitMQ/CommerceFlow.Transport.RabbitMQ.csproj" />
+    <Compile Include="../CommerceFlow.IntegrationTests/DistributedSqlFixture.cs" Link="Fixtures/DistributedSqlFixture.cs" />
+    <Compile Include="../CommerceFlow.IntegrationTests/TestSqlEndpoint.cs" Link="Fixtures/TestSqlEndpoint.cs" />
+  </ItemGroup>
+</Project>

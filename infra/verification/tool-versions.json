@@ -1,0 +1,8 @@
+{
+  "Actionlint": {
+    "Version": "1.7.12",
+    "Source": "https://github.com/rhysd/actionlint/releases/tag/v1.7.12",
+    "WindowsSha256": "6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9",
+    "LinuxSha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+  }
+}

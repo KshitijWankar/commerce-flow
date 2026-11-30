@@ -1,0 +1,24 @@
+services:
+  redis:
+    image: ${CF_REDIS_IMAGE:-redis:8.10.3}
+    environment:
+      CF_REDIS_PASSWORD: ${CF_REDIS_PASSWORD:?Set a generated isolated cache credential}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        HASH=$$(printf '%s' "$$CF_REDIS_PASSWORD" | sha256sum | cut -d ' ' -f 1)
+        printf '%s\n' 'user default off' "user cf_cache on #$$HASH ~cf:* +@connection +info +ping +get +set +del +unlink +hget +hmget +hgetall +hset +hmset +expire +pexpire +ttl +pttl +eval +evalsha +script|load" > /tmp/cf-users.acl
+        exec redis-server --aclfile /tmp/cf-users.acl --save '' --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru --protected-mode yes
+    ports:
+      - "127.0.0.1:18879:6379"
+    tmpfs:
+      - /data
+      - /tmp
+    cpus: 0.5
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$CF_REDIS_PASSWORD redis-cli --user cf_cache ping | grep -q PONG"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

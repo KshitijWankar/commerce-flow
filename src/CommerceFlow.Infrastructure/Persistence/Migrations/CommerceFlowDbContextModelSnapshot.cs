@@ -22,6 +22,39 @@ namespace CommerceFlow.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("CommerceFlow.Infrastructure.Caching.CacheRevision", b =>
+            {
+                b.Property<int>("Id").HasColumnType("int");
+                b.Property<long>("Generation").HasColumnType("bigint");
+                b.HasKey("Id");
+                b.ToTable("CacheRevision", "catalog", t => t.HasCheckConstraint("CK_CacheRevision", "[Id]=1 AND [Generation]>=0"));
+                b.HasData(new { Id=1, Generation=0L });
+            });
+            modelBuilder.Entity("CommerceFlow.Infrastructure.Notifications.NotificationIntent", b =>
+            {
+                b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                b.Property<Guid>("RecipientId").HasColumnType("uniqueidentifier");
+                b.Property<Guid>("ResourceId").HasColumnType("uniqueidentifier");
+                b.Property<string>("Kind").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                b.Property<string>("State").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                b.Property<string>("Audience").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                b.Property<string>("TraceParent").HasMaxLength(55).HasColumnType("nvarchar(55)");
+                b.Property<DateTimeOffset>("OccurredAtUtc").HasColumnType("datetimeoffset");
+                b.Property<DateTimeOffset>("DueAtUtc").HasColumnType("datetimeoffset");
+                b.Property<DateTimeOffset?>("AcceptedAtUtc").HasColumnType("datetimeoffset");
+                b.Property<DateTimeOffset?>("LeaseUntilUtc").HasColumnType("datetimeoffset");
+                b.Property<Guid?>("LeaseId").HasColumnType("uniqueidentifier");
+                b.Property<int>("Attempts").HasColumnType("int");
+                b.Property<byte[]>("RowVersion").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                b.HasKey("Id"); b.HasIndex("AcceptedAtUtc", "DueAtUtc");
+                b.ToTable("NotificationIntents", "messaging", t => {
+                    t.HasCheckConstraint("CK_NoticeIntent_Attempts", "[Attempts] BETWEEN 0 AND 6");
+                    t.HasCheckConstraint("CK_NoticeIntent_Lease", "([LeaseId] IS NULL AND [LeaseUntilUtc] IS NULL) OR ([LeaseId] IS NOT NULL AND [LeaseUntilUtc] IS NOT NULL)");
+                    t.HasCheckConstraint("CK_NoticeIntent_Utc", "DATEPART(TZOFFSET,[OccurredAtUtc])=0 AND DATEPART(TZOFFSET,[DueAtUtc])=0 AND ([LeaseUntilUtc] IS NULL OR DATEPART(TZOFFSET,[LeaseUntilUtc])=0) AND ([AcceptedAtUtc] IS NULL OR DATEPART(TZOFFSET,[AcceptedAtUtc])=0)");
+                });
+            });
+
+
             modelBuilder.Entity("CommerceFlow.Domain.Administration.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -255,6 +288,69 @@ namespace CommerceFlow.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductVariants", "catalog", t =>
                         {
                             t.HasCheckConstraint("CK_ProductVariants_Price", "[Price] >= 0 AND [Currency] = 'INR'");
+                        });
+                });
+
+            modelBuilder.Entity("CommerceFlow.Domain.Distributed.CheckoutProcess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("InitiatorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("InventoryCompensated")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<bool>("PaymentCompensated")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Phase")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ReconciledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Phase", "ExpiresAtUtc");
+
+                    b.ToTable("CheckoutSagas", "ordering", t =>
+                        {
+                            t.HasCheckConstraint("CK_Saga_Utc", "DATEPART(TZOFFSET,[CreatedAtUtc])=0 AND DATEPART(TZOFFSET,[ExpiresAtUtc])=0");
+
+                            t.HasCheckConstraint("CK_Saga_Values", "[Amount]>=0 AND [Phase] BETWEEN 0 AND 13 AND [ExpiresAtUtc]>[CreatedAtUtc]");
                         });
                 });
 
@@ -649,8 +745,8 @@ namespace CommerceFlow.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Operation")
                         .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
@@ -674,6 +770,122 @@ namespace CommerceFlow.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_CommerceOperations_Utc", "DATEPART(TZOFFSET,[CreatedAtUtc]) = 0");
                         });
+                });
+
+            modelBuilder.Entity("CommerceFlow.Infrastructure.Distributed.DistributedProfileMarker", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Profile")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ProcessingProfile", "ordering");
+                });
+
+            modelBuilder.Entity("CommerceFlow.Infrastructure.Distributed.FinancialProjection", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Captured")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Refunded")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Revision")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nchar(16)")
+                        .IsFixedLength();
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("FinancialProjection", "ordering");
+                });
+
+            modelBuilder.Entity("CommerceFlow.Infrastructure.Distributed.InventoryProjection", b =>
+                {
+                    b.Property<Guid>("VariantId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Available")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Reserved")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Revision")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nchar(16)")
+                        .IsFixedLength();
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Sold")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("VariantId");
+
+                    b.ToTable("InventoryProjection", "ordering");
+                });
+
+            modelBuilder.Entity("CommerceFlow.Infrastructure.Distributed.OrderFact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "OperationId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("OrderFacts", "ordering");
                 });
 
             modelBuilder.Entity("CommerceFlow.Infrastructure.Identity.CommerceUser", b =>
@@ -745,6 +957,189 @@ namespace CommerceFlow.Infrastructure.Persistence.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.ToTable("Users", "identity");
+                });
+
+            modelBuilder.Entity("CommerceFlow.Messaging.BusinessReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Response")
+                        .IsRequired()
+                        .HasMaxLength(65536)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BusinessReceipts", "messaging");
+                });
+
+            modelBuilder.Entity("CommerceFlow.Messaging.IncomingMessage", b =>
+                {
+                    b.Property<string>("Consumer")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(65536)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("DueAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Generation")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("QuarantinePublishedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("RetryLeaseUntilUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Consumer", "Id");
+
+                    b.HasIndex("State", "DueAtUtc");
+
+                    b.ToTable("Inbox", "messaging", t =>
+                        {
+                            t.HasCheckConstraint("CK_Inbox_Budget", "[Failures] BETWEEN 0 AND 6 AND [Generation]>=0 AND [State] IN ('Retry','Completed','Quarantined')");
+
+                            t.HasCheckConstraint("CK_Inbox_Utc", "DATEPART(TZOFFSET,[CreatedAtUtc])=0 AND DATEPART(TZOFFSET,[DueAtUtc])=0");
+                        });
+                });
+
+            modelBuilder.Entity("CommerceFlow.Messaging.MessageAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "AtUtc");
+
+                    b.ToTable("Audit", "messaging");
+                });
+
+            modelBuilder.Entity("CommerceFlow.Messaging.OutgoingMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(65536)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTimeOffset>("DueAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("LeaseUntilUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PublishedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublishedAtUtc", "DueAtUtc", "LeaseUntilUtc");
+
+                    b.ToTable("Outbox", "messaging", t =>
+                        {
+                            t.HasCheckConstraint("CK_Outbox_Attempts", "[Attempts]>=0");
+
+                            t.HasCheckConstraint("CK_Outbox_Utc", "DATEPART(TZOFFSET,[CreatedAtUtc])=0 AND DATEPART(TZOFFSET,[DueAtUtc])=0");
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -916,6 +1311,15 @@ namespace CommerceFlow.Infrastructure.Persistence.Migrations
                     b.HasOne("CommerceFlow.Domain.Catalog.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CommerceFlow.Domain.Distributed.CheckoutProcess", b =>
+                {
+                    b.HasOne("CommerceFlow.Domain.Ordering.Order", null)
+                        .WithOne()
+                        .HasForeignKey("CommerceFlow.Domain.Distributed.CheckoutProcess", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

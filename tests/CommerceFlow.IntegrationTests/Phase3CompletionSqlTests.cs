@@ -237,11 +237,7 @@ public sealed class Phase3CompletionSqlTests(SqlServerFixture fixture) : IClassF
     public async Task Category_version_migration_preserves_existing_rows_and_assigns_non_null_versions()
     {
         var database = "CommerceFlowUpgradeTests_" + Guid.NewGuid().ToString("N");
-        var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
-        {
-            DataSource = @"(localdb)\MSSQLLocalDB", InitialCatalog = database,
-            IntegratedSecurity = true, Encrypt = true, TrustServerCertificate = true
-        };
+        var connection = TestSqlEndpoint.ForDatabase(database, connectTimeout: 15);
         var options = new DbContextOptionsBuilder<CommerceFlow.Infrastructure.Persistence.CommerceFlowDbContext>()
             .UseSqlServer(connection.ConnectionString).Options;
         await using var db = new CommerceFlow.Infrastructure.Persistence.CommerceFlowDbContext(options);
@@ -262,6 +258,7 @@ public sealed class Phase3CompletionSqlTests(SqlServerFixture fixture) : IClassF
             if (new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(db.Database.GetConnectionString()).InitialCatalog != database ||
                 !database.StartsWith("CommerceFlowUpgradeTests_", StringComparison.Ordinal))
                 throw new InvalidOperationException("Refusing cleanup outside generated upgrade database.");
+            TestSqlEndpoint.AssertCleanup(db.Database.GetConnectionString()!);
             await db.Database.EnsureDeletedAsync();
         }
     }

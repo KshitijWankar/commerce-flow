@@ -12,15 +12,7 @@ public sealed class SqlServerFixture : IAsyncLifetime, IDbContextFactory<Commerc
 
     public SqlServerFixture()
     {
-        var connection = new SqlConnectionStringBuilder
-        {
-            DataSource = @"(localdb)\MSSQLLocalDB",
-            InitialCatalog = _database,
-            IntegratedSecurity = true,
-            Encrypt = true,
-            TrustServerCertificate = true,
-            ConnectTimeout = 10
-        };
+        var connection = TestSqlEndpoint.ForDatabase(_database);
         Options = new DbContextOptionsBuilder<CommerceFlowDbContext>().UseSqlServer(connection.ConnectionString).Options;
     }
 
@@ -41,6 +33,7 @@ public sealed class SqlServerFixture : IAsyncLifetime, IDbContextFactory<Commerc
         var connection = new SqlConnectionStringBuilder(db.Database.GetConnectionString());
         if (connection.InitialCatalog != _database || !_database.StartsWith("CommerceFlowTests_", StringComparison.Ordinal))
             throw new InvalidOperationException("Refusing cleanup outside generated test database.");
+        TestSqlEndpoint.AssertCleanup(db.Database.GetConnectionString()!);
         await db.Database.EnsureDeletedAsync();
     }
 }

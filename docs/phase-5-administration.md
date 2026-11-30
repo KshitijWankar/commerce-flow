@@ -1,4 +1,4 @@
-﻿# Phase 5 administration implementation
+# Phase 5 administration implementation
 
 ## What and why
 This increment completes editable management workflows over the existing API. A dashboard becomes useful when an operator can correct stock, maintain offers, progress an order and investigate an action without bypassing the same business rules customers use. No frontend directly writes SQL.
@@ -36,7 +36,7 @@ See [file map](phase-5-progress.md). Key entry points: Web/Controllers/AdminMana
 7. **Why not allow arbitrary order status editing?** Inventory/payment side effects require validated use cases. Fulfillment only exposes the next legal shipping step.
 8. **How do tests prove integrity?** SQL tests assert persisted owner/state, unique refund/release, audit actor and ledger totals after real HTTP forms; existing contention/rollback tests remain. Only actually executed reports count as evidence.
 9. **Why additive image storage?** An optional dependent table preserves existing product rows and old upgrade scenarios; restricted asset keys avoid untrusted remote-media handling.
-10. **What remains unverified?** New SQL/browser execution awaits the consolidated final command. Current successful build/selected tests do not establish final Phase 5 acceptance.
+10. **What remains unverified?** The complete Phase 5 SQL/browser suite passed the inspected final run. New Phase 6 reliability scenarios require their own final execution; see phase-6-progress.md.
 
 ## Verification
-[Acceptance matrix](phase-5-acceptance.md) lists gates and the single final command. [ADR 0006](adr/0006-administrator-authority-and-product-artwork.md) records the decision. Phase 5 remains pending until all gates pass.
+[Acceptance matrix](phase-5-acceptance.md) lists gates and the single final command. [ADR 0006](adr/0006-administrator-authority-and-product-artwork.md) records the decision. Phase 5 is verified complete; Phase 6 acceptance remains pending.

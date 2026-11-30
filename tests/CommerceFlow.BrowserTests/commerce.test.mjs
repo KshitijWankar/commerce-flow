@@ -1,9 +1,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { selectCatalogVariant } from './variant-selection.mjs';
+import {submitCommerceForm,pageEvidence,inspectSeededKeyboard} from './commerce-browser-evidence.mjs';
 import { mkdir, writeFile, readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const base = process.env.CF_BROWSER_URL;
 const output = process.env.CF_BROWSER_ARTIFACTS;
@@ -14,44 +18,60 @@ const password = 'BrowserOnly!' + randomBytes(20).toString('hex') + 'a9';
 const changedPassword = 'ChangedOnly!' + randomBytes(20).toString('hex') + 'a9';
 const buyerEmail = 'browser-' + nonce + '@example.test';
 const secrets = new Set([password, changedPassword, process.env.CF_BROWSER_ADMIN_PASSWORD].filter(Boolean));
-const scrub = value => { let text=String(value); for(const secret of secrets) text=text.split(secret).join('[redacted]'); return text; };
+const scrub = value => { let text=String(value); for(const secret of secrets) text=text.split(secret).join('[redacted]'); return text.replace(/((?:set-cookie|cookie|authorization):)[^\r\n]*/gi,'$1 [redacted]'); };
+const selection=process.env.CF_BROWSER_COMMERCE_SELECTION||'All';
+assert.ok(['All','Affected','Administrator'].includes(selection),'Unknown commerce test selection.');
+const affectedNames=['Complete administrator and customer workflows use real APIs and SQL','Mobile catalog, navigation and accessibility baseline'];
+const commerceTest=(name,options,body)=>{if(selection==='All'||selection==='Affected'&&affectedNames.includes(name)||selection==='Administrator'&&name===affectedNames[0])test(name,options,body);};
 const completed = [];
 let browser;
 let productId;
+let selectedVariantId;
+let registrationAttempt=0;
+let loginAttempt=0;
 const slug='browser-product-'+nonce;
 const sku='BROWSER-'+nonce;
 
 before(async () => {
   await mkdir(output,{recursive:true});
-  browser=await chromium.launch({headless:true,...(process.env.CF_BROWSER_CHANNEL?{channel:process.env.CF_BROWSER_CHANNEL}:{})});
+  browser=await chromium.launch({headless:true,...(process.env.CF_BROWSER_SECURED_DEMO==='true'?{slowMo:300}:{}),...(process.env.CF_BROWSER_CHANNEL?{channel:process.env.CF_BROWSER_CHANNEL}:{})});
 });
 after(async () => {
   await browser?.close();
-  if(completed.length===2) await writeFile(join(output,'browser-verification.json'),JSON.stringify({
-    Passed:true, Cases:completed, Screenshots:['admin-overview.png','customer-order.png','mobile-catalog.png'],
+  if(completed.length===(selection==='Administrator'?1:selection==='Affected'?2:['6','7','8','9'].includes(process.env.CF_BROWSER_PHASE)?4:2)) await writeFile(join(output,selection==='Administrator'?'commerce-administrator-verification.json':selection==='Affected'?'commerce-affected-verification.json':'browser-verification.json'),JSON.stringify({
+    Passed:true, Selection:selection, Cases:completed, Screenshots:['admin-overview.png','customer-order.png',...(selection==='Administrator'?[]:['mobile-catalog.png']),...(selection==='All'&&['6','7','8','9'].includes(process.env.CF_BROWSER_PHASE)?['phase6-last-unit-recovery.png','phase6-price-review.png']:[])],
     Browser:process.env.CF_BROWSER_CHANNEL||'chromium',CompletedAtUtc:new Date().toISOString()
   },null,2));
 });
-const context = viewport => browser.newContext({baseURL:base,ignoreHTTPSErrors:true,viewport});
+if(process.env.CF_BROWSER_SECURED_DEMO==='true') assert.equal(new URL(base).href,'https://localhost:7443/','Packaged TLS verification targets only the owned local ingress.');
+const context = viewport => browser.newContext({baseURL:base,ignoreHTTPSErrors:process.env.CF_BROWSER_SECURED_DEMO!=='true',viewport});
 async function go(page,path){ const response=await page.goto(path,{waitUntil:'domcontentloaded'}); assert.equal(response.status(),200); }
-async function submit(page,form,name){
-  await Promise.all([page.waitForEvent('domcontentloaded'),form.getByRole('button',{name,exact:true}).click()]);
-}
+async function submit(page,form,name){return await submitCommerceForm(page,form,name);}
 const form = (page,action) => page.locator('form[action*="/'+action+'"]');
 async function login(page,email,secret){
   await go(page,'/Account/Login');
   await page.getByLabel('Email address',{exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(secret);
-  await submit(page,form(page,'Login'),'Sign in');
+  const result=await submit(page,form(page,'Login'),'Sign in');
+  const label='login-'+(++loginAttempt);
+  const cookie= (await page.context().cookies(base)).find(c=>c.name==='__Host-CommerceFlow');
+  await writeFile(join(output,label+'-result.json'),JSON.stringify({...result,finalPath:new URL(page.url()).pathname,sessionCookiePresent:!!cookie,secure:cookie?.secure??null,httpOnly:cookie?.httpOnly??null,sameSite:cookie?.sameSite??null},null,2));
+  if(new URL(page.url()).pathname!=='/Account')await pageEvidence(page,output,label+'-failure');
   assert.equal(new URL(page.url()).pathname,'/Account');
+  assert.equal(result.status,302);assert.equal(result.redirectPath,'/Account');
+  assert.ok(cookie?.secure&&cookie?.httpOnly,'Login must establish the secure HttpOnly fixture session.');
 }
 async function register(page,email){
+  const label='registration-'+(++registrationAttempt);
   await go(page,'/Account/Register');
   await page.getByLabel('Email address',{exact:true}).fill(email);
   await page.getByLabel('Password (12+ characters)',{exact:true}).fill(password);
   await page.getByLabel('Confirm password',{exact:true}).fill(password);
-  await submit(page,form(page,'Register'),'Create your account');
-  assert.equal(new URL(page.url()).pathname,'/Account/Login');
+  const result=await submit(page,form(page,'Register'),'Create your account');
+  if(new URL(page.url()).pathname!=='/Account/Login')await pageEvidence(page,output,label+'-failure');
+  await writeFile(join(output,label+'-result.json'),JSON.stringify({...result,finalPath:new URL(page.url()).pathname},null,2));
+  assert.equal(new URL(page.url()).pathname,'/Account/Login','Registration must redirect to /Account/Login after successful API acceptance.');
+  assert.equal(result.status,302);assert.equal(result.redirectPath,'/Account/Login');
   await login(page,email,password);
 }
 async function accessibleForms(page){
@@ -61,7 +81,20 @@ async function accessibleForms(page){
 }
 async function buy(page,outcome){
   await go(page,'/Catalog/Details/'+productId);
-  await form(page,'Add').getByLabel('Choose an option').selectOption({label:'Browser variant '+nonce+' · 44.00 INR'});
+  const select=form(page,'Add').getByLabel('Choose an option');
+  const apiUrl=new URL(process.env.CF_BROWSER_API_URL);
+  assert.ok(['localhost','127.0.0.1'].includes(apiUrl.hostname),'Catalog evidence must use the local API fixture.');
+  const response=await page.request.get(new URL('api/v1/catalog/products/'+productId,apiUrl).toString());
+  assert.equal(response.status(),200);
+  const catalog=await response.json();
+  const options=await select.locator('option').evaluateAll(nodes=>nodes.map(node=>({value:node.value,label:node.textContent,disabled:node.disabled})));
+  await writeFile(join(output,'catalog-variant-selection.json'),JSON.stringify({productId,expectedVariantId:selectedVariantId,catalog,options},null,2));
+  const offer=catalog.variants.find(value=>value.id===selectedVariantId);
+  assert.ok(offer,'The edited variant must be present in the public API.');
+  assert.equal(offer.name,'Browser variant '+nonce);
+  assert.equal(offer.price,44);
+  assert.ok(offer.available>0,'The public API must report stock for the selected variant.');
+  await selectCatalogVariant(select,selectedVariantId,'Browser variant '+nonce,'44.00');
   await form(page,'Add').getByLabel('Quantity',{exact:true}).fill('1');
   await submit(page,form(page,'Add'),'Add to cart');
   assert.equal(new URL(page.url()).pathname,'/Store/Cart');
@@ -89,7 +122,7 @@ async function buy(page,outcome){
   return id;
 }
 
-test('Complete administrator and customer workflows use real APIs and SQL', {timeout:600000}, async () => {
+commerceTest('Complete administrator and customer workflows use real APIs and SQL', {timeout:600000}, async () => {
   const adminContext=await context({width:1440,height:1000});
   const buyerContext=await context({width:1280,height:900});
   const otherContext=await context({width:1000,height:800});
@@ -120,6 +153,8 @@ test('Complete administrator and customer workflows use real APIs and SQL', {tim
     await form(admin,'Product').getByLabel('Product illustration',{exact:true}).selectOption('hub');
     await submit(admin,form(admin,'Product'),'Save product');
     const variant=form(admin,'EditVariant').first();
+    selectedVariantId=[...new URL(await variant.getAttribute('action'),base).searchParams].find(([key])=>key.toLowerCase()==='variantid')?.[1];
+    assert.match(selectedVariantId||'',/^[0-9a-f-]{36}$/i,'The editor must identify the actual persisted variant.');
     await variant.getByLabel('Variant name',{exact:true}).fill('Browser variant '+nonce);
     await variant.getByLabel('Price (INR)',{exact:true}).fill('44.00');
     await submit(admin,variant,'Save variant');
@@ -204,6 +239,28 @@ test('Complete administrator and customer workflows use real APIs and SQL', {tim
     await submit(buyer,form(buyer,'Forgot'),'Recover your account');
     assert.ok((await buyer.locator('main').innerText()).includes('If the account is eligible'));
     const outbox=process.env.CF_BROWSER_MAIL_OUTBOX;
+    if(process.env.CF_BROWSER_SECURED_DEMO==='true'){
+      const container=process.env.CF_BROWSER_MAIL_CONTAINER;
+      assert.match(container||'',/^commerceflow-acceptance-[a-f0-9]{32}-notifications-1$/);
+      assert.ok(outbox&&outbox.includes('.local'),'Reset simulation must stay in private fixture storage.');
+      const labels=JSON.parse((await promisify(execFile)('docker',['inspect','--format','{{json .Config.Labels}}',container],{windowsHide:true})).stdout);
+      assert.equal(labels['com.docker.compose.project'],container.slice(0,-'-notifications-1'.length));
+      const deadline=Date.now()+15000;let delivered=false;
+      while(Date.now()<deadline){
+        try{
+          await promisify(execFile)('docker',['cp',container+':/var/mail/reset/.',outbox],{windowsHide:true});
+          for(const entry of await readdir(outbox,{withFileTypes:true})){
+            if(entry.isFile()&&entry.name.endsWith('.json')){
+              const candidate=JSON.parse(await readFile(join(outbox,entry.name),'utf8'));
+              if(candidate.Email===buyerEmail){delivered=true;break;}
+            }
+          }
+        }catch(error){if(error.code!=='ENOENT'&&!String(error.stderr||'').includes('Could not find'))throw error;}
+        if(delivered)break;
+        await new Promise(resolve=>setTimeout(resolve,200));
+      }
+      assert.ok(delivered,'Real remote worker must deliver the matched private reset simulation.');
+    }
     let mail,mailPath;
     for(const entry of await readdir(outbox,{withFileTypes:true})){
       if(!entry.isFile() || !entry.name.endsWith('.json')) continue;
@@ -245,16 +302,18 @@ test('Complete administrator and customer workflows use real APIs and SQL', {tim
     assert.deepEqual(errors,[]);
     completed.push('customer-and-administrator-real-browser-workflows');
   }catch(error){
+    await pageEvidence(other,output,'failure-other').catch(()=>{});
     await admin.screenshot({path:join(output,'failure-admin.png'),fullPage:true}).catch(()=>{});
     await buyer.screenshot({path:join(output,'failure-customer.png'),fullPage:true}).catch(()=>{});
     throw new Error(scrub(error.stack||error));
   }finally{await adminContext.close();await buyerContext.close();await otherContext.close();}
 });
 
-test('Mobile catalog, navigation and accessibility baseline', {timeout:120000}, async()=>{
+commerceTest('Mobile catalog, navigation and accessibility baseline', {timeout:120000}, async()=>{
   const mobile=await context({width:390,height:844});
   const page=await mobile.newPage();
   try{
+    await inspectSeededKeyboard(page,process.env.CF_BROWSER_API_URL,output);
     await go(page,'/');
     await page.getByRole('link',{name:'Explore the collection',exact:true}).click();
     await page.getByRole('heading',{name:'Find your everyday.',exact:true}).waitFor();
@@ -272,7 +331,7 @@ test('Mobile catalog, navigation and accessibility baseline', {timeout:120000}, 
     assert.equal(badImages,0);
     await page.screenshot({path:join(output,'mobile-catalog.png'),fullPage:true});
     completed.push('mobile-navigation-accessibility-and-original-product-artwork');
-  }catch(error){throw new Error(scrub(error.stack||error));}
+  }catch(error){await pageEvidence(page,output,'failure-mobile').catch(()=>{});throw new Error(scrub(error.stack||error));}
   finally{await mobile.close();}
 });
 
@@ -281,3 +340,103 @@ test('Mobile catalog, navigation and accessibility baseline', {timeout:120000}, 
 
 
 
+
+if(['6','7','8','9'].includes(process.env.CF_BROWSER_PHASE)){
+  async function createOffer(admin,suffix,stock){
+    const name='Reliability offer '+nonce+' '+suffix;
+    await go(admin,'/AdminManage/CreateProduct');
+    await admin.getByLabel('Category',{exact:true}).selectOption({index:1});
+    await admin.getByLabel('Name',{exact:true}).fill(name);
+    await admin.getByLabel('Slug',{exact:true}).fill('reliability-'+nonce+'-'+suffix);
+    await admin.getByLabel('Sku',{exact:true}).fill('RELIABILITY-'+nonce+'-'+suffix);
+    await admin.getByLabel('Description',{exact:true}).fill('Real SQL reliability acceptance offer.');
+    await admin.getByLabel('Unit price (INR)',{exact:true}).fill('10.00');
+    await admin.getByLabel('Initial available stock',{exact:true}).fill(String(stock));
+    await submit(admin,form(admin,'CreateProduct'),'Create product');
+    await admin.getByRole('link',{name,exact:true}).click();
+    return {id:new URL(admin.url()).pathname.split('/').pop(),name};
+  }
+  async function shipping(page,id){
+    await go(page,'/Catalog/Details/'+id);
+    await submit(page,form(page,'Add'),'Add to cart');
+    await page.getByRole('link',{name:'Continue to checkout',exact:true}).click();
+    await page.getByRole('heading',{name:'Shipping information',exact:true}).waitFor();
+    for(const [label,value] of [
+      ['Full name','Reliability buyer'],['Street address','12 Test Road'],['City','Pune'],
+      ['State or region','MH'],['Postal code','411001'],['Country code (two uppercase letters)','IN']
+    ])await page.getByLabel(label,{exact:true}).fill(value);
+    return page.locator('input[name="IdempotencyKey"]').inputValue();
+  }
+  commerceTest('Phase 6 two shoppers contend for last unit and original failed checkout recovers after release',{timeout:180000},async()=>{
+    const contexts=await Promise.all([context({width:1280,height:900}),context({width:1100,height:850}),context({width:1100,height:850})]);
+    const [admin,one,two]=await Promise.all(contexts.map(c=>c.newPage()));
+    try{
+      await login(admin,process.env.CF_BROWSER_ADMIN_EMAIL,process.env.CF_BROWSER_ADMIN_PASSWORD);
+      const offer=await createOffer(admin,'last-unit',1);
+      await register(one,'last-one-'+nonce+'@example.test');
+      await register(two,'last-two-'+nonce+'@example.test');
+      const keys=await Promise.all([shipping(one,offer.id),shipping(two,offer.id)]);
+      await Promise.all([submit(one,form(one,'Checkout'),'Place order'),submit(two,form(two,'Checkout'),'Place order')]);
+      const pages=[one,two];const winners=pages.filter(p=>new URL(p.url()).pathname.startsWith('/Store/Order/'));
+      assert.equal(winners.length,1,'Exactly one real browser checkout must reserve the last unit.');
+      const winner=winners[0],loser=pages.find(p=>p!==winner);
+      assert.equal(new URL(loser.url()).pathname,'/Store/Checkout');
+      assert.equal(await loser.locator('input[name="IdempotencyKey"]').inputValue(),keys[pages.indexOf(loser)]);
+      assert.ok((await loser.locator('main').innerText()).includes('Checkout could not complete'));
+      await form(winner,'Cancel').getByLabel('Reason',{exact:true}).fill('Release last unit for the other buyer');
+      await submit(winner,form(winner,'Cancel'),'Cancel order');
+      await winner.getByRole('heading',{name:'Cancelled',exact:true}).waitFor();
+      await submit(loser,form(loser,'Checkout'),'Place order');
+      await loser.getByRole('heading',{name:'PaymentPending',exact:true}).waitFor();
+      await loser.getByLabel('Payment outcome',{exact:true}).selectOption('Failure');
+      await submit(loser,form(loser,'Payment'),'Run simulation');
+      await loser.getByRole('heading',{name:'Failed',exact:true}).waitFor();
+      await go(admin,'/Admin/Inventory');
+      await admin.getByRole('row').filter({hasText:'RELIABILITY-'+nonce+'-last-unit'}).getByRole('link',{name:offer.name,exact:true}).click();
+      const metrics=await admin.locator('.metric-grid').innerText();
+      assert.match(metrics,/Available\s+1/);assert.match(metrics,/Reserved\s+0/);assert.match(metrics,/Sold\s+0/);
+      await admin.getByRole('link',{name:'Movement history',exact:true}).click();
+      assert.equal(await admin.getByRole('cell',{name:'Released',exact:true}).count(),2);
+      await admin.screenshot({path:join(output,'phase6-last-unit-recovery.png'),fullPage:true});
+      completed.push('phase6-last-unit-contention-and-original-command-recovery');
+    }catch(error){throw new Error(scrub(error.stack||error));}
+    finally{await Promise.all(contexts.map(c=>c.close()));}
+  });
+  commerceTest('Phase 6 stale price requires explicit review before checkout and payment',{timeout:180000},async()=>{
+    const adminContext=await context({width:1280,height:900}),buyerContext=await context({width:1100,height:850});
+    const admin=await adminContext.newPage(),buyer=await buyerContext.newPage();
+    try{
+      await login(admin,process.env.CF_BROWSER_ADMIN_EMAIL,process.env.CF_BROWSER_ADMIN_PASSWORD);
+      const offer=await createOffer(admin,'price-review',2);
+      await register(buyer,'price-review-'+nonce+'@example.test');
+      const oldKey=await shipping(buyer,offer.id);
+      await form(admin,'EditVariant').getByLabel('Price (INR)',{exact:true}).fill('15.00');
+      await submit(admin,form(admin,'EditVariant'),'Save variant');
+      await submit(buyer,form(buyer,'Checkout'),'Place order');
+      assert.equal(new URL(buyer.url()).pathname,'/Store/Checkout');
+      assert.equal(await buyer.locator('input[name="IdempotencyKey"]').inputValue(),oldKey);
+      await buyer.getByRole('link',{name:'your cart',exact:true}).click();
+      assert.ok((await buyer.locator('main').innerText()).includes('15.00'));
+      await shippingAfterReview(buyer);
+      assert.notEqual(await buyer.locator('input[name="IdempotencyKey"]').inputValue(),oldKey);
+      await submit(buyer,form(buyer,'Checkout'),'Place order');
+      await buyer.getByLabel('Payment outcome',{exact:true}).selectOption('Success');
+      await submit(buyer,form(buyer,'Payment'),'Run simulation');
+      await buyer.getByRole('heading',{name:'Confirmed',exact:true}).waitFor();
+      assert.ok((await buyer.locator('main').innerText()).includes('15.00'));
+      await form(buyer,'Cancel').getByLabel('Reason',{exact:true}).fill('Accepted pre-fulfillment return');
+      await submit(buyer,form(buyer,'Cancel'),'Refund full amount');
+      await buyer.getByRole('heading',{name:'Refunded',exact:true}).waitFor();
+      await buyer.screenshot({path:join(output,'phase6-price-review.png'),fullPage:true});
+      completed.push('phase6-stale-price-review-and-valid-financial-workflow');
+    }catch(error){throw new Error(scrub(error.stack||error));}
+    finally{await adminContext.close();await buyerContext.close();}
+  });
+  async function shippingAfterReview(page){
+    await page.getByRole('link',{name:'Continue to checkout',exact:true}).click();
+    for(const [label,value] of [
+      ['Full name','Reliability buyer'],['Street address','12 Test Road'],['City','Pune'],
+      ['State or region','MH'],['Postal code','411001'],['Country code (two uppercase letters)','IN']
+    ])await page.getByLabel(label,{exact:true}).fill(value);
+  }
+}

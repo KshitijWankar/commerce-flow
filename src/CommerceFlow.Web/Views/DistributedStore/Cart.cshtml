@@ -1,0 +1,11 @@
+﻿@model CommerceFlow.Contracts.Commerce.CartDto
+@{ViewData["Title"]="Shopping cart";}
+<section class="section account-panel"><span class="eyebrow">YOUR SELECTION</span><h1>Shopping cart</h1>
+<p>Prices are checked at checkout. Displayed stock is a projection; the Inventory service makes the final reservation decision.</p>
+@if(Model.Items.Count==0){<p>Your cart is empty.</p><a asp-controller="Catalog" asp-action="Index" class="button">Explore the collection</a>}
+@foreach(var line in Model.Items){<article class="panel"><h2>@line.Name</h2><p>@line.Sku · @line.UnitPrice.ToString("N2") INR · @line.Available last reported available</p>
+<form asp-action="Quantity" method="post"><input type="hidden" name="variantId" value="@line.VariantId"/><input type="hidden" name="version" value="@Model.Version"/>
+<label for="qty-@line.VariantId">Quantity for @line.Name</label><input id="qty-@line.VariantId" type="number" name="quantity" value="@line.Quantity" min="1" max="1000"/>
+<button type="submit" class="button">Update quantity</button><button type="submit" name="remove" value="true" class="nav-button">Remove</button></form></article>}
+@if(Model.Items.Count>0){<h2>Total @Model.Total.ToString("N2") INR</h2><a asp-action="Checkout" class="button">Continue to checkout</a>}
+</section>

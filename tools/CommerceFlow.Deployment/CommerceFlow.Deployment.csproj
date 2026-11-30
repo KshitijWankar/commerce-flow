@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><DefineConstants>$(DefineConstants);DEPLOYMENT_TOOL</DefineConstants><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CommerceFlow.IntegrationTests" />
+    <Compile Include="../../tests/CommerceFlow.IntegrationTests/TestSqlEndpoint.cs" Link="TestSqlEndpoint.cs" />
+    <ProjectReference Include="../../src/CommerceFlow.Infrastructure/CommerceFlow.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Inventory.Infrastructure/CommerceFlow.Inventory.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Payments.Infrastructure/CommerceFlow.Payments.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Notifications.Infrastructure/CommerceFlow.Notifications.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/CommerceFlow.Transport.RabbitMQ/CommerceFlow.Transport.RabbitMQ.csproj" />
+  </ItemGroup>
+</Project>

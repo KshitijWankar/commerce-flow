@@ -12,7 +12,7 @@ namespace CommerceFlow.Web.Controllers;
 
 [ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
 [RequestSizeLimit(16384)]
-public sealed class AccountController(AccountApi api) : Controller
+public sealed class AccountController(AccountApi api, Notifications.NotificationConnections? connections=null) : Controller
 {
     private const string Scheme = CookieAuthenticationDefaults.AuthenticationScheme;
     [HttpGet] public IActionResult Login(string? returnUrl = null) { ModelState.Remove(nameof(SignInForm.ReturnUrl)); return View(new SignInForm { ReturnUrl=Url.IsLocalUrl(returnUrl) ? returnUrl : null }); }
@@ -85,7 +85,7 @@ public sealed class AccountController(AccountApi api) : Controller
         var token=await HttpContext.GetTokenAsync("access_token");
         if(await Submit("api/v1/accounts/me/password",new ChangePasswordRequest(form.CurrentPassword,form.NewPassword),token,ct))
         {
-            await HttpContext.SignOutAsync(Scheme);
+            connections?.Disconnect(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!)); await HttpContext.SignOutAsync(Scheme);
             return RedirectToAction(nameof(Login));
         }
         form.CurrentPassword=""; form.NewPassword="";
@@ -93,7 +93,7 @@ public sealed class AccountController(AccountApi api) : Controller
         return View("Index",form);
     }
     [Authorize, HttpPost] public async Task<IActionResult> Logout()
-    { await HttpContext.SignOutAsync(Scheme); return RedirectToAction("Index","Home"); }
+    { connections?.Disconnect(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!)); await HttpContext.SignOutAsync(Scheme); return RedirectToAction("Index","Home"); }
     [HttpGet] public IActionResult Denied() { Response.StatusCode=403; return View("Message","You do not have access to this page."); }
     private async Task<bool> Submit(string path,object body,string? token,CancellationToken ct)
     {

@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.RegularExpressions;
 
 namespace CommerceFlow.IntegrationTests;
@@ -47,6 +47,8 @@ internal sealed class CommerceBrowser(Uri address) : IDisposable
         fields["__RequestVerificationToken"]=Field(html,"__RequestVerificationToken");
         var response=await _client.PostAsync(path,new FormUrlEncodedContent(fields)); Capture(response); return response;
     }
+    public async Task<HttpResponseMessage> PostWithoutToken(string path,Dictionary<string,string> fields)
+    {var response=await _client.PostAsync(path,new FormUrlEncodedContent(fields));Capture(response);return response;}
     public async Task RegisterAndLogin()
     {
         var email=Guid.NewGuid().ToString("N")+"@example.test";

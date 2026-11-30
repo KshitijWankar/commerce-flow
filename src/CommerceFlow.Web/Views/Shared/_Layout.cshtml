@@ -1,4 +1,6 @@
-﻿<!DOCTYPE html>
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@{var distributed=Configuration["Commerce:ProcessingProfile"]=="Distributed";}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -16,11 +18,13 @@
             <a asp-controller="Home" asp-action="Index">Home</a>
             <a asp-controller="Catalog" asp-action="Index">Shop collection</a>
         </nav>
-        @if(User.Identity?.IsAuthenticated == true) { @if(User.IsInRole("Administrator")){<a asp-controller="Admin" asp-action="Index">Administration</a>}<a asp-controller="Account" asp-action="Index">My account</a>@if(User.IsInRole("Customer")){<a asp-controller="Store" asp-action="Cart">Cart</a><a asp-controller="Store" asp-action="Orders">Orders</a>}<form asp-controller="Account" asp-action="Logout" method="post"><button type="submit" class="nav-button">Sign out</button></form> } else { <a asp-controller="Account" asp-action="Login">Sign in</a> }
+        @if(User.Identity?.IsAuthenticated == true) { @if(User.IsInRole("Administrator")){<a asp-controller="@(distributed?"DistributedAdmin":"Admin")" asp-action="Index">Administration</a>}<a asp-controller="Account" asp-action="Index">My account</a>@if(User.IsInRole("Customer")){<a asp-controller="@(distributed?"DistributedStore":"Store")" asp-action="Cart">Cart</a><a asp-controller="@(distributed?"DistributedStore":"Store")" asp-action="Orders">Orders</a>}<form asp-controller="Account" asp-action="Logout" method="post"><button type="submit" class="nav-button">Sign out</button></form> } else { <a asp-controller="Account" asp-action="Login">Sign in</a> }
+        @if(Configuration.GetValue<bool>("Notifications:CommerceEnabled")&&User.Identity?.IsAuthenticated==true){<a asp-controller="Notifications" asp-action="Index">Notifications <span data-notification-badge aria-label="Unread notifications"></span></a>}
     </header>
     <main id="main" tabindex="-1">@RenderBody()</main>
     <footer><a class="brand" asp-controller="Home" asp-action="Index">CommerceFlow.</a><p>Everyday essentials, considered.</p><a asp-controller="Home" asp-action="Privacy">Privacy</a><small>Portfolio demonstration · No real payments</small></footer>
     <script src="~/js/store.js" asp-append-version="true" defer></script>
+    @if(Configuration.GetValue<bool>("Notifications:CommerceEnabled")&&User.Identity?.IsAuthenticated==true){<script src="~/vendor/signalr/signalr.min.js" asp-append-version="true" defer></script><script src="~/js/notifications.js" asp-append-version="true" defer></script>}
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CommerceFlow.Domain\CommerceFlow.Domain.csproj" />
+    <ProjectReference Include="..\..\src\CommerceFlow.Contracts\CommerceFlow.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\CommerceFlow.Notifications.Domain\CommerceFlow.Notifications.Domain.csproj" />
   </ItemGroup>
 
 </Project>

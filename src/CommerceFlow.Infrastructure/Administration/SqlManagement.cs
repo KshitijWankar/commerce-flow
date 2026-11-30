@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+using CommerceFlow.Application.Commerce;
+using CommerceFlow.Infrastructure.Distributed;
+using System.Text.Json;
 using CommerceFlow.Application.Administration;
 using CommerceFlow.Contracts.Administration;
 using CommerceFlow.Contracts.Catalog;
@@ -10,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CommerceFlow.Infrastructure.Administration;
 
-public sealed class SqlManagement(IDbContextFactory<CommerceFlowDbContext> factory, TimeProvider clock) : IManagement
+public sealed class SqlManagement(IDbContextFactory<CommerceFlowDbContext> factory, TimeProvider clock,ProcessingProfile? profile=null) : IManagement
 {
     private static void Version<TEntity>(CommerceFlowDbContext db, TEntity entity, string version) where TEntity : class
     {
@@ -38,7 +40,9 @@ public sealed class SqlManagement(IDbContextFactory<CommerceFlowDbContext> facto
         if (!await db.Categories.AnyAsync(x => x.Id == request.CategoryId, ct)) throw new ResourceNotFoundException();
         var product = new Product(Guid.NewGuid(), request.CategoryId, request.Name, request.Slug, request.Description);
         var variant = new ProductVariant(Guid.NewGuid(), product.Id, request.Sku, request.Name, request.Price);
-        db.AddRange(product, variant, new InventoryItem(Guid.NewGuid(), variant.Id, request.InitialStock, clock.GetUtcNow()));
+        db.AddRange(product,variant);
+        if(profile?.Distributed==true)await DistributedCatalog.ProvisionAsync(db,variant.Id,request.InitialStock,actor,clock.GetUtcNow(),ct);
+        else db.Add(new InventoryItem(Guid.NewGuid(),variant.Id,request.InitialStock,clock.GetUtcNow()));
         if(request.ImageKey is not null) db.ProductImages.Add(new ProductImage(product.Id,request.ImageKey));
         Audit(db, actor, product.Id, "ProductCreated", correlation, new { product.Name, variant.Sku, variant.Price, request.InitialStock,request.ImageKey });
         await db.SaveChangesAsync(ct);
@@ -163,7 +167,9 @@ public sealed class SqlManagement(IDbContextFactory<CommerceFlowDbContext> facto
         // must not race a variant creation into the same aggregate.
         Version(db, product, request.ProductVersion);
         var variant = new ProductVariant(Guid.NewGuid(), product.Id, request.Sku, request.Name, request.Price);
-        db.AddRange(variant, new InventoryItem(Guid.NewGuid(), variant.Id, request.InitialStock, clock.GetUtcNow()));
+        db.Add(variant);
+        if(profile?.Distributed==true)await DistributedCatalog.ProvisionAsync(db,variant.Id,request.InitialStock,actor,clock.GetUtcNow(),ct);
+        else db.Add(new InventoryItem(Guid.NewGuid(),variant.Id,request.InitialStock,clock.GetUtcNow()));
         Audit(db, actor, variant.Id, "VariantCreated", correlation, new { productId, variant.Sku, variant.Price, request.InitialStock });
         await db.SaveChangesAsync(ct);
         return await ProductAsync(productId, ct);

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using CommerceFlow.Contracts.Administration;
 using CommerceFlow.Contracts.Identity;
 using CommerceFlow.Web.Services;
@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace CommerceFlow.Web.Controllers;
 [Authorize(Roles=CommerceRoles.Administrator),ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
-public sealed class AdminController(AccountApi api) : Controller
+public sealed class AdminController(AccountApi api,IConfiguration? configuration=null) : Controller
 {
     private async Task<T> Read<T>(string path,CancellationToken ct)
     {
@@ -19,6 +19,12 @@ public sealed class AdminController(AccountApi api) : Controller
     }
     public override async Task OnActionExecutionAsync(ActionExecutingContext context,ActionExecutionDelegate next)
     {
+        if(configuration?["Commerce:ProcessingProfile"]=="Distributed")
+        {
+            var action=context.ActionDescriptor.RouteValues["action"];
+            if(action is "Index" or "Orders" or "Inventory" or "Movements")
+            {context.Result=RedirectToAction(action=="Movements"?"Inventory":action,"DistributedAdmin");return;}
+        }
         var result=await next();
         if(result.Exception is HttpRequestException or System.Text.Json.JsonException ||
             result.Exception is OperationCanceledException && !HttpContext.RequestAborted.IsCancellationRequested)

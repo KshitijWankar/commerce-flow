@@ -1,4 +1,5 @@
-﻿@model CommerceFlow.Contracts.Catalog.CatalogProductDetailsDto
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@model CommerceFlow.Contracts.Catalog.CatalogProductDetailsDto
 @{ ViewData["Title"] = Model.Name; }
 <section class="section"><nav class="breadcrumb" aria-label="Breadcrumb"><a asp-action="Index">Collection</a><span>/</span><span>@Model.Name</span></nav>
 <div class="detail-grid">
@@ -9,7 +10,7 @@
 @foreach(var variant in Model.Variants){<li><div><strong>@variant.Name</strong><small>SKU @variant.Sku</small></div><div><strong>@variant.Price.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) INR</strong><small>@(variant.Available > 0 ? $"{variant.Available} available" : "Out of stock")</small></div></li>}
 </ul>
 @if(User.IsInRole("Customer")){
-<form asp-controller="Store" asp-action="Add" method="post"><label for="variant">Choose an option</label><select id="variant" name="variantId">@foreach(var option in Model.Variants){<option value="@option.Id" disabled="@(option.Available == 0)">@option.Name · @option.Price.ToString("N2") INR</option>}</select><label for="quantity">Quantity</label><input id="quantity" type="number" name="quantity" value="1" min="1" max="1000"/><button type="submit" class="button" disabled="@(!Model.Variants.Any(x=>x.Available>0))">Add to cart</button></form>
+<form asp-controller="@(Configuration["Commerce:ProcessingProfile"]=="Distributed"?"DistributedStore":"Store")" asp-action="Add" method="post"><label for="variant">Choose an option</label><select id="variant" name="variantId">@foreach(var option in Model.Variants){<option value="@option.Id" disabled="@(option.Available == 0)">@option.Name · @option.Price.ToString("N2") INR</option>}</select><label for="quantity">Quantity</label><input id="quantity" type="number" name="quantity" value="1" min="1" max="1000"/><button type="submit" class="button" disabled="@(!Model.Variants.Any(x=>x.Available>0))">Add to cart</button></form>
 }else if(User.Identity?.IsAuthenticated != true){<a class="button" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Details","Catalog",new { id=Model.Id })">Sign in to shop</a>}else{<p>Your account has no customer shopping role.</p>}
 <a asp-action="Index">Continue exploring</a>
 </div></div></section>

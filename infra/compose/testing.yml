@@ -1,0 +1,7 @@
+# Only for a unique, ephemeral acceptance project. No persistent demo dataset.
+services:
+  sql:
+    ports: ["127.0.0.1:14339:1433"]
+  operator:
+    environment:
+      CF_ACCEPTANCE_RUN: ${CF_TEST_RUN_ID:?An isolated acceptance run identity is required}

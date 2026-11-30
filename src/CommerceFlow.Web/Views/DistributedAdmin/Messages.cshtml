@@ -1,0 +1,7 @@
+@model CommerceFlow.Web.Models.DistributedMessagesModel
+@{ViewData["Title"]="Recovery queues";}
+<section class="section"><a asp-action="Index">Administration</a><h1>Recovery queues</h1><nav aria-label="Queue owners"><a asp-action="Messages" asp-route-owner="ordering">Ordering</a> · <a asp-action="Messages" asp-route-owner="inventory">Inventory</a> · <a asp-action="Messages" asp-route-owner="payments">Payments</a></nav>
+<h2>@Model.Owner</h2><p>Fix the underlying fault before replaying. Original message and business-operation identities are retained.</p>
+@if(Model.Messages.Count==0){<p>No quarantined work is reported.</p>}
+@foreach(var m in Model.Messages){<article class="panel"><h3>@m.Id</h3><p>@m.State · @m.Failures failed attempts · @m.ErrorCode</p>@if(m.CanReplay){<form asp-action="ReplayMessage" method="post"><input type="hidden" name="id" value="@m.Id"/><input type="hidden" name="owner" value="@Model.Owner"/><label for="reason-@m.Id">Repair and replay reason</label><input id="reason-@m.Id" name="reason" required maxlength="256"/><button type="submit" class="button">Replay original message</button></form>}else{<p>Invalid envelope content was not retained. Submit a separately authorized corrected command after investigating its source.</p>}</article>}
+</section>

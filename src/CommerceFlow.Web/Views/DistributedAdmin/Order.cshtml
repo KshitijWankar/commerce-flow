@@ -1,0 +1,9 @@
+﻿@model CommerceFlow.Contracts.Distributed.V1.DistributedOrderDto
+@{ViewData["Title"]="Manage order";}
+<section class="section account-panel"><a asp-action="Orders">Orders</a><h1>@Model.OrderNumber</h1><h2>@Model.Status</h2><p>Processing step: @Model.Phase · @Model.Total.ToString("N2") INR</p>
+@foreach(var line in Model.Items){<p>@line.Quantity × @line.Name · @line.UnitPrice.ToString("N2") INR</p>}
+@if(Model.Recovery is not null){<p role="alert">@Model.Recovery</p>}
+@if(Model.Phase is "Confirmed" or "Processing" or "Shipped"){
+<form asp-action="Fulfill" method="post"><input type="hidden" name="id" value="@Model.OrderId"/><label for="action">Fulfillment</label><select name="action" id="action">@if(Model.Phase=="Confirmed"){<option value="Process">Start processing</option>}else if(Model.Phase=="Processing"){<option value="Ship">Mark shipped</option>}else{<option value="Deliver">Mark delivered</option>}</select><button type="submit" class="button">Apply fulfillment</button></form>}
+@if(Model.CanCancel||Model.CanRefund){<form asp-action="Cancel" method="post"><input type="hidden" name="id" value="@Model.OrderId"/><input type="hidden" name="key" value="@Guid.NewGuid().ToString("N")"/><input type="hidden" name="refund" value="@(Model.CanRefund?"true":"false")"/><label for="reason">Reason</label><input id="reason" name="reason" required maxlength="256"/><button type="submit" class="button">@(Model.CanRefund?"Refund full amount":"Cancel order")</button></form>}
+<a asp-action="Order" asp-route-id="@Model.OrderId">Refresh order</a></section>

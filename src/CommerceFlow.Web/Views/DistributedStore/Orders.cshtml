@@ -1,0 +1,6 @@
+﻿@model IReadOnlyList<CommerceFlow.Contracts.Distributed.V1.DistributedOrderDto>
+@{ViewData["Title"]="Your orders";}
+<section class="section"><span class="eyebrow">YOUR ACCOUNT</span><h1>Order history</h1>
+@if(Model.Count==0){<p>No orders yet.</p><a asp-controller="Catalog" asp-action="Index">Explore the collection</a>}
+@foreach(var order in Model){<article class="panel"><h2><a asp-action="Order" asp-route-id="@order.OrderId">@order.OrderNumber</a></h2><p>@order.Status · @order.Phase · @order.Total.ToString("N2") INR</p></article>}
+</section>

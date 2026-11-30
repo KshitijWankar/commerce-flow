@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><UserSecretsId>CommerceFlow-Gateway-Development</UserSecretsId></PropertyGroup>
+  <ItemGroup><PackageReference Include="Yarp.ReverseProxy" Version="2.3.0"/><PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15"/></ItemGroup>
+<ItemGroup><ProjectReference Include="../CommerceFlow.ServiceDefaults/CommerceFlow.ServiceDefaults.csproj"/></ItemGroup>
+</Project>

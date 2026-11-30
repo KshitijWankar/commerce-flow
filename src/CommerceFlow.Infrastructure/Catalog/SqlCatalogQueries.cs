@@ -1,4 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
+using CommerceFlow.Application.Commerce;
+using CommerceFlow.Infrastructure.Distributed;
+using System.ComponentModel.DataAnnotations;
 using CommerceFlow.Application.Catalog;
 using CommerceFlow.Contracts.Catalog;
 using CommerceFlow.Infrastructure.Persistence;
@@ -6,19 +8,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CommerceFlow.Infrastructure.Catalog;
 
-public sealed class SqlCatalogQueries(IDbContextFactory<CommerceFlowDbContext> factory) : ICatalogQueries
+public sealed class SqlCatalogQueries(IDbContextFactory<CommerceFlowDbContext> factory,ProcessingProfile? profile=null, Caching.CommerceReadCache? cache=null) : ICatalogQueries
 {
     public async Task<CatalogPageDto> SearchAsync(CatalogSearchRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         Validator.ValidateObject(request, new ValidationContext(request), validateAllProperties: true);
+        if (cache?.Enabled == true)
+            return await cache.CatalogAsync("search", new { request.Page, request.PageSize, Search=request.Search?.Trim(), request.CategoryId, request.Sort }, () => new SqlCatalogQueries(factory, profile).SearchAsync(request, cancellationToken), cancellationToken);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var activeVariants =
             from variant in db.Variants
             where !variant.IsDeleted
-            join stock in db.InventoryItems on variant.Id equals stock.VariantId into inventory
+            join stock in DistributedCatalog.Availability(db,profile?.Distributed==true) on variant.Id equals stock.VariantId into inventory
             from stock in inventory.DefaultIfEmpty()
-            select new { variant.ProductId, variant.Price, Available = stock == null ? 0 : stock.Available };
+            select new { variant.ProductId, variant.Price, Available = stock.Available ?? 0 };
         var summaries = activeVariants.GroupBy(x => x.ProductId)
             .Select(group => new
             {
@@ -54,16 +58,18 @@ public sealed class SqlCatalogQueries(IDbContextFactory<CommerceFlowDbContext> f
 
     public async Task<CatalogProductDetailsDto?> FindAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        if (cache?.Enabled == true)
+            return await cache.CatalogAsync("product", id, () => new SqlCatalogQueries(factory, profile).FindAsync(id, cancellationToken), cancellationToken);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
         if (product is null) return null;
         var variants = await (from variant in db.Variants.AsNoTracking()
                               where variant.ProductId == id && !variant.IsDeleted
-                              join stock in db.InventoryItems on variant.Id equals stock.VariantId into inventory
+                              join stock in DistributedCatalog.Availability(db,profile?.Distributed==true) on variant.Id equals stock.VariantId into inventory
                               from stock in inventory.DefaultIfEmpty()
                               orderby variant.Price, variant.Id
                               select new CatalogVariantDto(variant.Id, variant.Sku, variant.Name,
-                                  variant.Price, variant.Currency, stock == null ? 0 : stock.Available))
+                                  variant.Price, variant.Currency, stock.Available ?? 0))
             .ToListAsync(cancellationToken);
         // Products still being configured (no active variant) are not publicly listed.
         return variants.Count == 0 ? null :
@@ -72,6 +78,8 @@ public sealed class SqlCatalogQueries(IDbContextFactory<CommerceFlowDbContext> f
 
     public async Task<IReadOnlyList<CatalogCategoryDto>> CategoriesAsync(CancellationToken cancellationToken = default)
     {
+        if (cache?.Enabled == true)
+            return await cache.CatalogAsync("categories", 0, () => new SqlCatalogQueries(factory, profile).CategoriesAsync(cancellationToken), cancellationToken);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.Categories.AsNoTracking().OrderBy(x => x.Name).ThenBy(x => x.Id)
             .Select(x => new CatalogCategoryDto(x.Id, x.Name, x.Slug)).ToListAsync(cancellationToken);

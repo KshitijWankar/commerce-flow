@@ -1,0 +1,5 @@
+# Only for uniquely owned acceptance projects; stable demo defaults remain intact.
+services:
+  api:
+    environment:
+      Commerce__ReservationLifetime: '00:02:00'

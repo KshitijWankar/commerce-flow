@@ -1,0 +1,13 @@
+{
+  "ObservedAt": "2026-11-29",
+  "Images": {
+    "dotnetSdk": "mcr.microsoft.com/dotnet/sdk:10.0.403-noble@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e",
+    "aspnetRuntime": "mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21",
+    "webBuildNode": "node:24.11.1-bookworm-slim@sha256:48abc13a19400ca3985071e287bd405a1d99306770eb81d61202fb6b65cf0b57",
+    "sqlObserved": "mcr.microsoft.com/mssql/server@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9",
+    "redis": "redis:8.10.3@sha256:91cc9227bca4d2f717b1ad33d2ebba8127c16b0c2ca731dd9e6010d7629227a5",
+    "rabbitmq": "rabbitmq:4.3.7-management@sha256:8e913a7748f808be4ce117c3df11817935775bcd83934d4de92441a7e93e9899"
+  },
+  "SecurityScanRequired": true,
+  "SqlSelection": "Operator resolves and explicitly supplies a reviewed digest; sqlObserved records this implementation pull, not a floating deployment default."
+}
